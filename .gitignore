@@ -219,11 +219,11 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# --- proje
-third_party/
-data/
-runs/
-checkpoints/
+# --- proje (baştaki / yalnızca depo kökündeki klasörü kasteder)
+/third_party/
+/data/
+/runs/
+/checkpoints/
 *.gguf
 *.safetensors
 *.pt

@@ -1,0 +1,34 @@
+# Veri ve tokenizer ayarları.
+# Öneri metnine göre bu ayarlar İP1 sonunda dondurulur; sonra değiştirilmez.
+# Bir değeri değiştirirsen bütün veri adımlarını yeniden çalıştır ve
+# manifests/data.json'daki değişikliği commit'le.
+
+dataset:
+  repo: roneneldan/TinyStories
+  # Hugging Face deposundaki sabit sürüm (commit). Böylece iki makine de
+  # aynı dosyaları indirir, depo sonradan güncellense bile.
+  revision: f54c09fd23315a6f9c86f9dc80f725de7d8f9c64
+  train_glob: data/train-*.parquet       # resmî eğitim ayrımı (4 dosya)
+  test_glob: data/validation-*.parquet   # resmî doğrulama ayrımı -> bizim test kümemiz
+
+split:
+  val_stories: 10000   # eğitim verisinden ayrılan doğrulama hikâyesi sayısı
+  seed: 1234           # karıştırma tohumu; aynı tohum = aynı ayrım
+
+# Hikâyeler tek bir uzun metin gibi art arda yazılır; aralarına bu ayraç konur.
+# Hikâyelerin içinde en fazla iki satır sonu bırakıldığı için üç satır sonu
+# yalnızca hikâye sınırında görülür.
+separator: "\n\n\n"
+
+tokenizer:
+  vocab_size: 4096
+  model_type: bpe
+  train_stories: 300000        # tokenizer'ı eğitmek için kullanılacak eğitim hikâyesi sayısı
+  character_coverage: 0.9995   # nadir karakterler bayt token'larıyla gösterilir
+
+paths:
+  raw_dir: data/raw            # indirilen parquet dosyaları (git'e girmez)
+  splits_dir: data/splits      # train/val/test metinleri (git'e girmez)
+  tokens_dir: data/tokens      # token dizileri, uint16 (git'e girmez)
+  tokenizer_dir: tokenizer     # tokenizer modeli (git'e girer)
+  manifest: manifests/data.json  # özetler ve sayımlar (git'e girer)

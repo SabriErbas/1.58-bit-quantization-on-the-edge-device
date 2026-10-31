@@ -29,3 +29,29 @@ uv'nin yönettiği Python'u, PyTorch'u (GPU'ya göre otomatik seçilir) ve
   ve `./setup.sh`.
 - **Ortam raporu** `env_reports/<makine>.txt` dosyasına yazılır; tezdeki
   yazılım/donanım sürüm bilgileri buradan alınabilir.
+
+## Veri ve tokenizer
+
+Ayarlar `configs/data.yaml`'dadır. Dört adım sırayla çalıştırılır:
+
+```bash
+python scripts/data/prepare_splits.py      # 1. indir, temizle, train/val/test ayrımları
+python scripts/data/train_tokenizer.py     # 2. SentencePiece tokenizer (yalnızca train)
+python scripts/data/tokenize_splits.py     # 3. ayrımları token dizilerine çevir
+python scripts/data/check_llamacpp_tokens.py  # 4. llama.cpp aynı test token'larını üretiyor mu
+```
+
+| Çıktı | Git'e girer mi | İçerik |
+|---|---|---|
+| `data/splits/*.jsonl`, `test.txt` | hayır | temizlenmiş hikâyeler |
+| `data/tokens/*.bin` | hayır | uint16 token dizileri |
+| `tokenizer/` | **evet** | tokenizer modeli ve llama.cpp ayarı |
+| `manifests/data.json` | **evet** | sayımlar ve SHA-256 özetleri |
+
+- **İlk kez üreten kişi** dört adımı çalıştırır, `tokenizer/` ve `manifests/` klasörlerini commit'ler.
+- **Diğer kişi** `git pull` yapıp aynı dört komutu çalıştırır. Tokenizer yeniden eğitilmez;
+  betikler ürettiklerini manifest'le karşılaştırır ve "doğrulandı" yazar. Fark çıkarsa durur.
+- **llama.cpp ile perplexity ölçerken** her zaman `--no-escape` kullanılır; aksi hâlde
+  metindeki ters bölü dizileri değiştirilir ve test token'ları farklılaşır.
+- **Model dışa aktarılırken** `tokenizer/` içindeki `tokenizer.model` ve
+  `tokenizer_config.json` birlikte kopyalanır; ikincisi olmazsa llama.cpp metnin başına boşluk ekler.
