@@ -1,0 +1,90 @@
+{
+  "splits": {
+    "source": {
+      "repo": "roneneldan/TinyStories",
+      "revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+      "files": {
+        "data/train-00000-of-00004-2d5a1467fff1081b.parquet": "77cf780cebe52b6e83e3a2ac84bc56d8059363113e41d17a023f1d8b2ed0fc0b",
+        "data/train-00001-of-00004-5852b56a2bd28fd9.parquet": "e2f173a6dcc2b5895183e8ad376e115bd5c06764eb0cfc01ce1add156b2d017f",
+        "data/train-00002-of-00004-a26307300439e943.parquet": "cac73cd1a0973a7fccde022a5a5c78f8ba58ea6849541835c58e7c5fc747f2ef",
+        "data/train-00003-of-00004-d243063613e5a057.parquet": "862514ae75723ddd339337f1ef7617b88f82290dcddd57445e1d38d257ca7891",
+        "data/validation-00000-of-00001-869c898b519ad725.parquet": "33406a6206554cfc279c29c11f4df51528af487aa1a602b075566fc83c49dcab"
+      }
+    },
+    "seed": 1234,
+    "separator": "\n\n\n",
+    "removed": {
+      "empty": 230,
+      "train_duplicates": 320241,
+      "train_test_overlap": 6601
+    },
+    "stories_changed_by_cleaning": 997,
+    "splits": {
+      "train": {
+        "stories": 1782647,
+        "sha256": "d03b38b309dfcc1f56baea88eab04fdb096e4cf738a5f761020dacda93580bd8"
+      },
+      "val": {
+        "stories": 10000,
+        "sha256": "aa61d5d0b2679e548922b00fd09811c9c93e69bc2d7b3ab03bcf9c66055ff61f"
+      },
+      "test": {
+        "stories": 21990,
+        "sha256": "2900f5f5ec3197bc9c2f660d5d8e77e9c70f41ad62b9175c1f9b2ded3d434b4a"
+      }
+    },
+    "test_txt_sha256": "8ecc69e7889377f8ecd560d1a98dc64416703a635a71a0265a9349a76de904dc"
+  },
+  "tokenizer": {
+    "file": "tokenizer/tinystories_bpe4096.model",
+    "sha256": "4ee4eefc73b0b164ac8549532dd962ee11715b31958207ebca6f6ad6320d355c",
+    "vocab_size": 4096,
+    "model_type": "bpe",
+    "train_stories": 300000,
+    "character_coverage": 0.9995,
+    "options": {
+      "byte_fallback": true,
+      "split_digits": true,
+      "normalization_rule_name": "identity",
+      "remove_extra_whitespaces": false,
+      "add_dummy_prefix": false,
+      "allow_whitespace_only_pieces": true,
+      "unk_id": 0,
+      "bos_id": 1,
+      "eos_id": 2,
+      "pad_id": -1
+    },
+    "hf_tokenizer_config": {
+      "add_prefix_space": false,
+      "add_bos_token": true,
+      "add_eos_token": false
+    },
+    "sentencepiece_version": "0.2.2"
+  },
+  "tokens": {
+    "tokenizer_sha256": "4ee4eefc73b0b164ac8549532dd962ee11715b31958207ebca6f6ad6320d355c",
+    "separator_ids": [
+      13,
+      13,
+      13
+    ],
+    "dtype": "uint16",
+    "splits": {
+      "train": {
+        "stories": 1782647,
+        "tokens": 415301788,
+        "sha256": "4e99ee244f4716177df1357c0a5e2b111b82c40bf6520c603bab95ba2da32148"
+      },
+      "val": {
+        "stories": 10000,
+        "tokens": 2345009,
+        "sha256": "09185bc48e413ef99fbe8a0ad4ab7b4a03fde9faf20dedfc7e7c4c6a592ac8bb"
+      },
+      "test": {
+        "stories": 21990,
+        "tokens": 5001079,
+        "sha256": "f913bc3b0e9f19efc55ba9425bfff7d613107f43e9eb549d5d44738920972a57"
+      }
+    }
+  }
+}
