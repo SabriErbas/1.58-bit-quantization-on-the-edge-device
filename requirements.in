@@ -15,3 +15,4 @@ pyyaml
 tqdm
 pandas
 matplotlib
+pytest

@@ -55,3 +55,30 @@ python scripts/data/check_llamacpp_tokens.py  # 4. llama.cpp aynı test token'la
   metindeki ters bölü dizileri değiştirilir ve test token'ları farklılaşır.
 - **Model dışa aktarılırken** `tokenizer/` içindeki `tokenizer.model` ve
   `tokenizer_config.json` birlikte kopyalanır; ikincisi olmazsa llama.cpp metnin başına boşluk ekler.
+
+## Eğitim ve değerlendirme
+
+```bash
+python scripts/train.py configs/runs/fp-ref.yaml              # eğit (kesilirse aynı komutla devam eder)
+python scripts/export_gguf.py runs/fp-ref                     # -> runs/fp-ref/fp-ref-f16.gguf
+python scripts/eval_ppl.py runs/fp-ref/hf                     # PyTorch perplexity
+python scripts/llama_ppl.py runs/fp-ref/fp-ref-f16.gguf \
+    --compare results/ppl/fp-ref_test_pt.json                 # llama.cpp perplexity + fark
+python -m pytest tests                                        # birim testleri
+```
+
+| Yer | Git'e girer mi | İçerik |
+|---|---|---|
+| `src/bitirme/` | **evet** | `model.py` (Llama kurma, HF kaydı), `data.py` (veri yükleyici), `train.py` (eğitim döngüsü), `eval.py` (perplexity, val loss) |
+| `configs/models/`, `configs/runs/` | **evet** | model boyutları ve koşu ayarları (bütün sayılar token cinsinden) |
+| `results/logs/<run_id>.jsonl` | **evet** | eğitim logu (adım, token, loss, val loss, LR, süre, bellek) |
+| `results/ppl/*.json` | **evet** | perplexity sonuçları |
+| `runs/<run_id>/` | hayır | kontrol noktaları (`latest.pt`, `ckpt_0.90.pt`, `final.pt`), `hf/`, GGUF |
+
+- **Perplexity pencerelemesi** iki tarafta aynıdır: test token'ları 512'lik örtüşmeyen
+  parçalara bölünür, her parçanın ilk token'ı BOS yapılır, yalnız son 255 token puanlanır
+  (ayrıntı: `src/bitirme/eval.py`). Hızlı deneme için iki betikte de `--chunks N`.
+- **Kontrol noktası** model + optimizer + adım + veri yükleyici + RNG durumunu içerir;
+  devam ettirilen koşu kesintisiz koşuyla aynı eğriyi verir (`tests/test_train.py`).
+- **Aktarım sınaması:** `python scripts/export/check_tq_roundtrip.py` üç değerli ağırlıkların
+  TQ2_0/TQ1_0'a kayıpsız gittiğini ve hiçbir tensörün başka tipe düşmediğini doğrular.

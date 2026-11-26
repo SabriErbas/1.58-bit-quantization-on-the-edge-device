@@ -1,0 +1,10 @@
+# Küçük FP referans modeli (G-09). Amaç: hattın uçtan uca çalıştığını göstermek;
+# AS1'in model ailesi G-16'da ayrıca belirlenecek.
+# Boyutlar 256'nın katı (PLAN B-2). Sözlük boyutu ve BOS/EOS tokenizer'dan gelir.
+hidden_size: 256
+intermediate_size: 768
+num_hidden_layers: 4
+num_attention_heads: 4        # başlık boyutu 64
+tie_word_embeddings: false    # K-01 kararına göre değişebilir
+rms_norm_eps: 1.0e-5
+rope_theta: 10000.0

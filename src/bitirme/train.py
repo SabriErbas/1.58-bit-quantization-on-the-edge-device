@@ -1,0 +1,265 @@
+"""Eğitim döngüsü (G-06).
+
+Bir koşu configs/runs/<run_id>.yaml ile tanımlanır. Bütün sayılar token
+cinsinden yazılır ve burada adıma çevrilir; tam bölünmüyorsa hata verilir.
+Böylece her koşulda T tam olarak tüketilir ve 0,9T kontrol noktası tam
+0,9T'ye denk gelir.
+
+Çıktılar (out_dir, varsayılan runs/<run_id>/):
+  latest.pt          kesintiye karşı: model + optimizer + adım + veri yükleyici + RNG
+  ckpt_0.90.pt       at_fracs'taki kalıcı kontrol noktaları (aynı içerik)
+  final.pt           eğitim sonu (aynı içerik)
+  hf/                son model, convert_hf_to_gguf.py'ye hazır
+Log: results/logs/<run_id>.jsonl (her satır bir JSON kaydı; "type" alanı: meta/train/val/resume/end)
+
+Devam: aynı komut tekrar çalıştırılınca latest.pt varsa oradan devam eder.
+Devam ettirilen koşu kesintisiz koşuyla aynı batch'leri görür ve aynı eğriyi verir
+(tests/test_train.py).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import platform
+import subprocess
+import time
+from pathlib import Path
+
+import torch
+import torch.nn.functional as F
+
+from .config import ROOT, data_paths, load_yaml, resolve
+from .data import TokenWindowLoader
+from .eval import fixed_val_windows, load_tokens, val_loss
+from .model import build_config, build_model, count_params, describe, save_hf
+
+
+# ---------------------------------------------------------------- ayarlar
+
+def plan_steps(cfg: dict) -> dict:
+    """Token cinsinden ayarları adım sayısına çevirir."""
+    tr = cfg["train"]
+    tok_per_step = tr["batch_size"] * tr["ctx"] * tr["grad_accum"]
+
+    def steps(tokens: int, what: str, exact: bool = True) -> int:
+        if exact and tokens % tok_per_step:
+            raise ValueError(f"{what}={tokens} adım başına token sayısının ({tok_per_step}) katı değil")
+        return max(1, tokens // tok_per_step)
+
+    total = steps(tr["tokens"], "train.tokens")
+    fracs = {}
+    for f in cfg.get("checkpoint", {}).get("at_fracs", []):
+        s = total * f
+        if abs(s - round(s)) > 1e-9:
+            raise ValueError(f"{f}T tam bir adıma denk gelmiyor (toplam {total} adım)")
+        fracs[int(round(s))] = f
+    return {
+        "tok_per_step": tok_per_step,
+        "total": total,
+        "warmup": steps(tr.get("warmup_tokens", 0), "warmup_tokens") if tr.get("warmup_tokens") else 0,
+        "eval_every": steps(cfg["eval"]["every_tokens"], "eval.every_tokens", exact=False),
+        "ckpt_every": steps(cfg["checkpoint"]["every_tokens"], "checkpoint.every_tokens", exact=False),
+        "frac_steps": fracs,
+        "log_every": cfg.get("log", {}).get("every_steps", 10),
+    }
+
+
+def lr_at(step: int, plan: dict, tr: dict) -> float:
+    """Adım `step` için öğrenme oranı. Isınma doğrusal; sonra cosine ya da WSD.
+
+    WSD (warmup-stable-decay): ısınmadan sonra sabit, son wsd_decay_frac
+    kısmında doğrusal olarak min'e iner. QAT dalının 0,9T'den hangi LR ile
+    başlayacağını bu seçim belirler (K-05).
+    """
+    peak, low = float(tr["lr"]), float(tr["lr"]) * float(tr.get("min_lr_ratio", 0.1))
+    total, warm = plan["total"], plan["warmup"]
+    if step < warm:
+        return peak * (step + 1) / warm
+    if tr.get("schedule", "cosine") == "cosine":
+        p = (step - warm) / max(1, total - warm)
+        return low + 0.5 * (peak - low) * (1 + math.cos(math.pi * p))
+    if tr["schedule"] == "wsd":
+        decay_start = total - int(total * float(tr.get("wsd_decay_frac", 0.2)))
+        if step < decay_start:
+            return peak
+        p = (step - decay_start) / max(1, total - decay_start)
+        return peak + (low - peak) * p
+    raise ValueError(f"bilinmeyen schedule: {tr['schedule']}")
+
+
+def make_optimizer(model: torch.nn.Module, tr: dict, device: str) -> torch.optim.AdamW:
+    """2+ boyutlu ağırlıklara weight decay; norm ağırlıklarına yok (nanoGPT düzeni)."""
+    decay = [p for p in model.parameters() if p.dim() >= 2]
+    no_decay = [p for p in model.parameters() if p.dim() < 2]
+    groups = [{"params": decay, "weight_decay": float(tr["weight_decay"])},
+              {"params": no_decay, "weight_decay": 0.0}]
+    return torch.optim.AdamW(groups, lr=float(tr["lr"]), betas=(float(tr["beta1"]), float(tr["beta2"])),
+                             eps=1e-8, fused=device.startswith("cuda"))
+
+
+# ---------------------------------------------------------------- yardımcılar
+
+def git_info() -> dict:
+    def run(*args):
+        try:
+            return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        except OSError:
+            return ""
+    return {"commit": run("rev-parse", "HEAD"), "dirty": bool(run("status", "--porcelain", "--untracked-files=no"))}
+
+
+def device_info(device: str) -> dict:
+    info = {"device": device, "torch": torch.__version__, "python": platform.python_version(),
+            "host": platform.node()}
+    if device.startswith("cuda"):
+        info["gpu"] = torch.cuda.get_device_name(device)
+    return info
+
+
+def save_checkpoint(path: Path, model, opt, step: int, loader: TokenWindowLoader, cfg: dict) -> None:
+    """Önce geçici dosyaya yazıp sonra yeniden adlandırır: kesinti yarım dosya bırakmaz."""
+    state = {
+        "model": model.state_dict(), "optimizer": opt.state_dict(), "step": step,
+        "loader": loader.state_dict(), "torch_rng": torch.get_rng_state(),
+        "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+        "run_cfg": cfg,
+    }
+    tmp = path.with_suffix(".tmp")
+    torch.save(state, tmp)
+    os.replace(tmp, path)
+
+
+def truncate_log(log_path: Path, step: int) -> None:
+    """Devam ederken, kaldığımız adımdan sonraki (artık geçersiz) log satırlarını sil."""
+    if not log_path.exists():
+        return
+    keep = []
+    for line in log_path.read_text().splitlines():
+        rec = json.loads(line)
+        if rec.get("step", -1) <= step or rec["type"] == "meta":
+            keep.append(line)
+    log_path.write_text("".join(k + "\n" for k in keep))
+
+
+# ---------------------------------------------------------------- ana döngü
+
+def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
+          stop_after_steps: int | None = None, require_gpu: str | None = None) -> Path:
+    """Koşuyu başlatır ya da latest.pt'den devam ettirir. Bitince out_dir/hf yolunu döndürür.
+
+    stop_after_steps: bu adımda kontrol noktası kaydedip dur (devam testleri için).
+    require_gpu: GPU adı bu metni içermiyorsa dur (ör. "A100", PLAN D-06).
+    """
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    if require_gpu and (not device.startswith("cuda") or require_gpu not in torch.cuda.get_device_name(device)):
+        raise SystemExit(f"GPU '{require_gpu}' değil ({device_info(device).get('gpu', device)}); koşu başlatılmadı.")
+
+    tr = cfg["train"]
+    plan = plan_steps(cfg)
+    paths = data_paths()
+    data = {k: resolve(v) for k, v in (cfg.get("data") or {}).items()}
+    train_bin = data.get("train_bin", paths["train_bin"])
+    val_bin = data.get("val_bin", paths["val_bin"])
+    tok_model = data.get("tokenizer_model", paths["tokenizer_model"])
+
+    use_bf16 = tr.get("dtype", "bf16") == "bf16" and device.startswith("cuda")
+    amp = torch.bfloat16 if use_bf16 else None
+
+    config = build_config(load_yaml(resolve(cfg["model"])), tok_model, ctx=tr["ctx"])
+    model = build_model(config, seed=cfg["seed"]).to(device)
+    opt = make_optimizer(model, tr, device)
+    loader = TokenWindowLoader(train_bin, tr["batch_size"], tr["ctx"], seed=cfg["seed"])
+    val_windows = fixed_val_windows(load_tokens(val_bin), cfg["eval"]["val_tokens"], tr["ctx"])
+    fwd = torch.compile(model) if tr.get("compile") else model
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    latest = out_dir / "latest.pt"
+    step = 0
+    if latest.exists():
+        st = torch.load(latest, map_location=device, weights_only=False)
+        model.load_state_dict(st["model"])
+        opt.load_state_dict(st["optimizer"])
+        loader.load_state_dict(st["loader"])
+        torch.set_rng_state(st["torch_rng"])
+        if st["cuda_rng"] is not None and torch.cuda.is_available():
+            torch.cuda.set_rng_state_all(st["cuda_rng"])
+        step = st["step"]
+        truncate_log(log_path, step)
+
+    def log(rec: dict) -> None:
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+    if step == 0:
+        log_path.write_text("")
+        log({"type": "meta", "run_id": cfg["run_id"], "params": count_params(model), "plan": plan,
+             "git": git_info(), **device_info(device), "amp": "bf16" if amp else "fp32", "cfg": cfg})
+    else:
+        log({"type": "resume", "step": step, "tokens": loader.tokens_seen, **device_info(device)})
+    print(describe(model))
+    print(f"{plan['total']} adım x {plan['tok_per_step']} token; başlangıç adımı {step}")
+
+    if device.startswith("cuda"):
+        torch.cuda.reset_peak_memory_stats(device)
+    model.train()
+    t0, tok0 = time.time(), loader.tokens_seen
+    while step < plan["total"]:
+        lr = lr_at(step, plan, tr)
+        for g in opt.param_groups:
+            g["lr"] = lr
+
+        loss_sum = 0.0
+        for _ in range(tr["grad_accum"]):
+            x, y = loader.next_batch()
+            x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+            with torch.autocast(device_type=device.split(":")[0], dtype=amp, enabled=amp is not None):
+                logits = fwd(input_ids=x).logits
+            loss = F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), y.reshape(-1)) / tr["grad_accum"]
+            loss.backward()
+            loss_sum += loss.item()
+        grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), float(tr["grad_clip"])).item()
+        opt.step()
+        opt.zero_grad(set_to_none=True)
+        step += 1
+
+        if step % plan["log_every"] == 0 or step == plan["total"]:
+            dt = time.time() - t0
+            rec = {"type": "train", "step": step, "tokens": loader.tokens_seen, "loss": loss_sum, "lr": lr,
+                   "grad_norm": grad_norm, "elapsed_s": round(dt, 2),
+                   "tok_per_s": round((loader.tokens_seen - tok0) / max(dt, 1e-9))}
+            if device.startswith("cuda"):
+                rec["max_mem_gb"] = round(torch.cuda.max_memory_allocated(device) / 2**30, 3)
+            log(rec)
+        if step % plan["eval_every"] == 0 or step == plan["total"]:
+            vl = val_loss(fwd, val_windows, cfg["eval"]["batch_size"], device, amp)
+            log({"type": "val", "step": step, "tokens": loader.tokens_seen, "val_loss": vl})
+            print(f"adım {step}/{plan['total']}  token {loader.tokens_seen / 1e6:.1f}M  "
+                  f"loss {loss_sum:.4f}  val {vl:.4f}  lr {lr:.2e}", flush=True)
+
+        if step in plan["frac_steps"]:
+            save_checkpoint(out_dir / f"ckpt_{plan['frac_steps'][step]:.2f}.pt", model, opt, step, loader, cfg)
+        if step % plan["ckpt_every"] == 0 or step == plan["total"] or step == stop_after_steps:
+            save_checkpoint(latest, model, opt, step, loader, cfg)
+        if step == stop_after_steps:
+            print(f"adım {step}'de durduruldu (devam için aynı komutu tekrar çalıştır)")
+            return out_dir / "hf"
+
+    save_checkpoint(out_dir / "final.pt", model, opt, step, loader, cfg)
+    hf = save_hf(model, out_dir / "hf", tok_model)
+    log({"type": "end", "step": step, "tokens": loader.tokens_seen, "elapsed_s": round(time.time() - t0, 2)})
+    print(f"bitti: {hf}")
+    return hf
+
+
+def checkpoint_to_hf(ckpt: Path, out_dir: Path) -> Path:
+    """Herhangi bir kontrol noktasını (ör. ckpt_0.90.pt) HF klasörüne çevirir."""
+    st = torch.load(ckpt, map_location="cpu", weights_only=False)
+    cfg = st["run_cfg"]
+    tok_model = resolve((cfg.get("data") or {}).get("tokenizer_model", data_paths()["tokenizer_model"]))
+    config = build_config(load_yaml(resolve(cfg["model"])), tok_model, ctx=cfg["train"]["ctx"])
+    model = build_model(config, seed=0)
+    model.load_state_dict(st["model"])
+    return save_hf(model, out_dir, tok_model)
