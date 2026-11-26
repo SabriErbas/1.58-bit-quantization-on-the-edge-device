@@ -1,4 +1,4 @@
-﻿"""Geliştirme ortamını doğrular ve sürüm raporunu env_reports/<makine>.txt'ye yazar.
+"""Geliştirme ortamını doğrular ve sürüm raporunu env_reports/<makine>.txt'ye yazar.
 
 Tez için yazılım/donanım sürümlerinin kaydı bu rapordan alınabilir.
 Kullanım:  python scripts/check_env.py
