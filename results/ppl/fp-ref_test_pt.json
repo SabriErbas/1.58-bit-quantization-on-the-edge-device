@@ -1,0 +1,13 @@
+{
+  "ppl": 6.2785424839842765,
+  "nll_mean": 1.8371378650058592,
+  "n_chunks": 9767,
+  "n_scored": 2490585,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/fp-ref/hf",
+  "split": "test",
+  "elapsed_s": 23.78,
+  "device": "cuda"
+}

@@ -1,0 +1,21 @@
+{
+  "engine": "llama.cpp",
+  "ppl": 6.2785,
+  "ppl_err": 0.00848,
+  "n_chunks": 9767,
+  "n_ctx": 512,
+  "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/fp-ref/fp-ref-f16.gguf",
+  "gguf_bytes": 11115264,
+  "elapsed_s": 231.27,
+  "cmd": [
+    "-m",
+    "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/fp-ref/fp-ref-f16.gguf",
+    "-f",
+    "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/data/splits/test.txt",
+    "-c",
+    "512",
+    "--no-escape",
+    "-t",
+    "6"
+  ]
+}
