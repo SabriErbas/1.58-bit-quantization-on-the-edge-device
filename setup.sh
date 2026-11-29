@@ -100,10 +100,14 @@ step "5/6 llama.cpp derlemesi (CPU, $JOBS iş parçacığı)"
 cmake -S "$LLAMA_DIR" -B "$LLAMA_DIR/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
-    -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF \
+    -DLLAMA_BUILD_SERVER=ON -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF \
+    -DLLAMA_BUILD_NUMBER="${LLAMA_CPP_REF#b}" \
     >/dev/null
+# b12004'te llama-cli sunucu koduyla birlikte derleniyor: SERVER=OFF verilirse llama-cli oluşmaz.
+# PREBUILT_UI=OFF: sunucunun web arayüzü indirilmez. BUILD_NUMBER: --depth 1 klonda git
+# yalnız 1 commit sayar; numarayı sürüm etiketinden veriyoruz (b12004 -> 12004).
 cmake --build "$LLAMA_DIR/build" -j "$JOBS" --target \
-    llama-quantize llama-perplexity llama-bench llama-completion llama-tokenize llama-gguf-split
+    llama-quantize llama-perplexity llama-bench llama-completion llama-cli llama-tokenize llama-gguf-split
 
 # ---------------------------------------------------------------- 6. doğrulama
 step "6/6 Ortam kontrolü"

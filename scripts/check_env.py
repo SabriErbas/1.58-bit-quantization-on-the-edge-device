@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LLAMA_DIR = ROOT / "third_party" / "llama.cpp"
 LLAMA_BIN = LLAMA_DIR / "build" / "bin"
-LLAMA_TOOLS = ["llama-quantize", "llama-perplexity", "llama-bench", "llama-completion"]
+LLAMA_TOOLS = ["llama-quantize", "llama-perplexity", "llama-bench", "llama-completion", "llama-cli"]
 
 lines: list[str] = []
 problems: list[str] = []
@@ -108,6 +108,14 @@ else:
     report("llama-quantize", f"TQ1_0/TQ2_0: {'var' if ok else 'YOK'}")
     if not ok:
         fail("llama-quantize üç değerli tipleri listelemiyor")
+    version = next((l for l in sh(str(LLAMA_BIN / "llama-cli"), "--version").splitlines()
+                    if l.startswith("version:")), "?")
+    report("llama-cli", version)
+    env = dict(l.split("=", 1) for l in (ROOT / "versions.env").read_text().splitlines()
+               if "=" in l and not l.lstrip().startswith("#"))
+    want = env.get("LLAMA_CPP_REF", "").lstrip("b")
+    if f"build {want}," not in version:
+        fail(f"llama-cli sürümü beklenen değil (build {want} olmalı): {version}")
     report("derleyici", sh("c++", "--version").splitlines()[0])
 
 # --- rapor
