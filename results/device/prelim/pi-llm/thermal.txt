@@ -1,0 +1,29 @@
+host: pi-llm
+vcgencmd komutu: sudo -n vcgencmd
+bench oncesi calisan pimon: 0 surec, kapatilmadi
+free -h:
+               total        used        free      shared  buff/cache   available
+Mem:           954Mi       124Mi       652Mi       3.4Mi       197Mi       830Mi
+Swap:          2.0Gi        47Mi       2.0Gi
+/proc/swaps:
+Filename				Type		Size		Used		Priority
+/dev/zram0                              partition	2097148		48348		100
+
+[bekleme] basla 2026-12-02 20:39:24 45622 m°C
+[bekleme] bitti 2026-12-02 20:39:24 45084 m°C
+[bench oncesi] 2026-12-02 20:39:24 throttled=0x80000 temp=45.1'C
+[bench sonrasi] 2026-12-02 20:39:44 throttled=0x80000 temp=51.5'C (bench cikis kodu 0)
+[bench sirasinda] ornek: 10 (2 sn), en yuksek sicaklik: 51.5 °C
+SONUC: anlik kisma biti gorulmedi
+
+ornekler (zaman, m°C, throttled):
+2026-12-02 20:39:24 45084 throttled=0x80000
+2026-12-02 20:39:26 45622 throttled=0x80000
+2026-12-02 20:39:29 45622 throttled=0x80000
+2026-12-02 20:39:31 46160 throttled=0x80000
+2026-12-02 20:39:33 46698 throttled=0x80000
+2026-12-02 20:39:35 47774 throttled=0x80000
+2026-12-02 20:39:37 48312 throttled=0x80000
+2026-12-02 20:39:39 49926 throttled=0x80000
+2026-12-02 20:39:41 51002 throttled=0x80000
+2026-12-02 20:39:43 51540 throttled=0x80000

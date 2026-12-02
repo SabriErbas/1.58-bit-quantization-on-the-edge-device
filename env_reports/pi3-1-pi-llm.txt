@@ -66,3 +66,11 @@ CMake suite maintained and supported by Kitware (kitware.com/cmake).
 version: 0.8.0-dev (build 12004, commit 3c809f4)
 built with GNU 14.2.0 for Linux aarch64
 Can't open device file: /dev/vcio_gencmd
+
+# Ek, 2026-12-02 20:36:14: vcgencmd normal kullanıcıda /dev/vcio_gencmd izni yüzünden çalışmıyor; 'sudo -n vcgencmd' ile:
+throttled=0x80000
+temp=45.1'C
+frequency(48)=1100000000
+Sep 14 2026 14:50:56 
+Copyright (c) 2012 Broadcom
+version a86983925695a7e63166327d7c002d64040ed31d (clean) (release) (start_cd)

@@ -1,0 +1,78 @@
+## host: pi-llm   tarih: 2026-12-02 20:39:23
+## model sha256: 81f8e4df6efeb7aa788865360cbe048a16f68e108efb63f91617f30c61a11c06
+
+## 1) llama-cli -m ~/fp-ref-f16.gguf -p "Once upon a time" -n 64 -t 4 --seed 1 -st   (sohbet sablonu istemi sarar)
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b12004-3c809f4
+model      : /home/dietpi/fp-ref-f16.gguf
+ftype      : F16
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Once upon a time
+"Hello, Didkin! Can I help you?"
+
+Danny nodded his head eagerly.
+
+"Of course! I'm so happy to help. I'll help you."
+
+So the two of them flew and set off to find their way home. From then on
+
+[ Prompt: 1048.6 t/s | Generation: 161.4 t/s ]
+
+
+Exiting...
+
+## 2) ayni komut + ham istem sablonu: --jinja --chat-template '{% for m in messages %}{{ m.content }}{% endfor %}'
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b12004-3c809f4
+model      : /home/dietpi/fp-ref-f16.gguf
+ftype      : F16
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Once upon a time
+ there was a small girl called Luna. She was only three years old and she wanted to learn about things. One day, she decided to go to the park. She put on her favourite shoes and ran around the park. Luna was a bit scared, but she had to be brave and go home
+
+[ Prompt: 565.2 t/s | Generation: 158.1 t/s ]
+
+
+Exiting...

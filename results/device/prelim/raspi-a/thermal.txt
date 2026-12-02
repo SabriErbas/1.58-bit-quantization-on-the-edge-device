@@ -1,0 +1,31 @@
+host: raspi-a
+vcgencmd komutu: vcgencmd
+bench oncesi calisan pimon: 0 surec, kapatilmadi
+free -h:
+               total        used        free      shared  buff/cache   available
+Mem:           954Mi       138Mi       669Mi       3.2Mi       207Mi       816Mi
+Swap:          2.0Gi        27Mi       2.0Gi
+/proc/swaps:
+Filename				Type		Size		Used		Priority
+/dev/zram0                              partition	2097148		28068		100
+
+NOT: baslangic siniri 50 yerine 53 °C (Sabri onayi, 2 Ara): sogutucusuz cihaz bosta 51.5-52 °C altina inmedi, 9 dk beklendi
+[bekleme] basla 2026-12-02 20:44:20 53692 m°C
+[bekleme] bitti 2026-12-02 20:44:25 52078 m°C
+[bench oncesi] 2026-12-02 20:44:25 throttled=0x80000 temp=52.6'C
+[bench sonrasi] 2026-12-02 20:44:46 throttled=0x80000 temp=59.1'C (bench cikis kodu 0)
+[bench sirasinda] ornek: 11 (2 sn), en yuksek sicaklik: 59.6 °C
+SONUC: anlik kisma biti gorulmedi
+
+ornekler (zaman, m°C, throttled):
+2026-12-02 20:44:25 52616 throttled=0x80000
+2026-12-02 20:44:27 54230 throttled=0x80000
+2026-12-02 20:44:29 53692 throttled=0x80000
+2026-12-02 20:44:31 54768 throttled=0x80000
+2026-12-02 20:44:33 54768 throttled=0x80000
+2026-12-02 20:44:35 55844 throttled=0x80000
+2026-12-02 20:44:38 56382 throttled=0x80000
+2026-12-02 20:44:40 56920 throttled=0x80000
+2026-12-02 20:44:42 57996 throttled=0x80000
+2026-12-02 20:44:44 58534 throttled=0x80000
+2026-12-02 20:44:46 59610 throttled=0x80000
