@@ -1,9 +1,12 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
 # Küçük FP referans modeli (G-09). Amaç: hattın uçtan uca çalıştığını göstermek;
 # AS1'in model ailesi G-16'da ayrıca belirlenecek.
 # Boyutlar 256'nın katı (PLAN B-2). Sözlük boyutu ve BOS/EOS tokenizer'dan gelir.
-hidden_size: 256   # token vektörü boyutu
-intermediate_size: 768  # ffn iç genişliği 256 nın katı
-num_hidden_layers: 4   # Transformer blok sayısı
+
+hidden_size: 256              # token vektörü boyutu
+intermediate_size: 768        # ffn iç genişliği 256 nın katı
+num_hidden_layers: 4          # Transformer blok sayısı
 num_attention_heads: 4        # başlık boyutu 64
 tie_word_embeddings: false    # embedding ve çıkış ağırlıkları ayrı (K-01 kararına göre değişebilir)
 rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı

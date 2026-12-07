@@ -1,3 +1,5 @@
+## EĞİTİM İÇİN HİPERPAMRAMETRELER ##
+
 # Küçük FP referans koşusu (G-09, yerelde RTX 3050).
 # Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
 run_id: fp-ref

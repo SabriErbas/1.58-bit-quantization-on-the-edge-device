@@ -29,13 +29,14 @@ import itertools
 import json
 import os
 import tempfile
+from typing import Any
 
 import sentencepiece as spm
 from sentencepiece import sentencepiece_model_pb2
 
 from common import ROOT, load_config, path, read_jsonl, record_manifest, sha256_file
 
-SP_OPTIONS = dict(
+SP_OPTIONS: dict[str, Any] = dict(
     byte_fallback=True,
     split_digits=True,
     normalization_rule_name="identity",
@@ -60,7 +61,7 @@ def remove_machine_details(model_file) -> None:
     """SentencePiece eğitim dosyasının yolunu ve iş parçacığı sayısını modele de yazar.
     Bunlar token'ları etkilemez ama dosyanın özetini makineden makineye değiştirir;
     sabit değerlerle değiştiriyoruz ki aynı tokenizer her yerde aynı özeti versin."""
-    m = sentencepiece_model_pb2.ModelProto()
+    m = sentencepiece_model_pb2.ModelProto()  # type: ignore[attr-defined]
     m.ParseFromString(model_file.read_bytes())
     m.trainer_spec.input[:] = ["train_sample.txt"]
     m.trainer_spec.model_prefix = model_file.stem
