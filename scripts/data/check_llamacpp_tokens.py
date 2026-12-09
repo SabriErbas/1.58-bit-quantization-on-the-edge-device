@@ -3,7 +3,7 @@
 Neden gerekli: Öneriye göre bütün modeller aynı test token'larıyla değerlendirilecek.
 Dışa aktarılan modellerin kalitesini llama.cpp'nin perplexity aracı ölçecek; bu araç
 test.txt'yi kendi tokenizer'ıyla böler. Bu betik, onun ürettiği token'ların bizim
-data/tokens/test.bin dosyamızla aynı olduğunu gösterir.
+data/fineweb/tokens/test.bin dosyamızla aynı olduğunu gösterir.
 
 Nasıl: Tokenizer'ı yalnızca sözlük içeren küçük bir GGUF dosyasına çevirir
 (convert_hf_to_gguf.py --vocab-only), llama-tokenize ile test.txt'yi böler ve

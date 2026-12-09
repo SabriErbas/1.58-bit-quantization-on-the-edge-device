@@ -3,9 +3,8 @@
 # Bir değeri değiştirirsen bütün veri adımlarını yeniden çalıştır ve
 # manifests/data-fineweb.json'daki değişikliği commit'le.
 #
-# Not: Veri kümesi TinyStories'ten FineWeb-Edu'ya geçirildi. TinyStories ayarları
-# git geçmişinde duruyor; onun çıktıları (data/splits, data/tokens,
-# manifests/data.json, tokenizer/tinystories_*) silinmedi ama artık kullanılmıyor.
+# Not: Veri kümesi 9 Ara 2026'da TinyStories'ten FineWeb-Edu'ya geçirildi; TinyStories
+# ayarları ve çıktıları yalnız git geçmişinde duruyor.
 
 dataset:
   name: fineweb                       # tokenizer dosya adının öneki: tokenizer/<name>_<tür><sözlük>.model

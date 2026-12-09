@@ -12,8 +12,8 @@ Bu, birleşik metni tokenize etmekle aynı sonucu verir; aşağıda test ayrım�
 bu da kontrol edilir.
 
 Çıktılar:
-  data/tokens/{train,val,test}.bin  uint16 token dizisi (numpy.memmap ile okunur)
-  manifests/data.json               "tokens" bölümü: token sayıları ve SHA-256 özetleri
+  data/fineweb/tokens/{train,val,test}.bin  uint16 token dizisi (numpy.memmap ile okunur)
+  manifests/data-fineweb.json  "tokens" bölümü: token sayıları ve SHA-256 özetleri
 
 Kullanım:  python scripts/data/tokenize_splits.py [--overwrite-manifest]
 """

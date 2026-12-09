@@ -34,8 +34,7 @@ uv'nin yönettiği Python'u, PyTorch'u (GPU'ya göre otomatik seçilir) ve
 
 Veri kümesi FineWeb-Edu (`sample/10BT`); ham parquet dosyaları `data/raw/fineweb-edu-10BT/`
 altında durur (git'e girmez, yoksa `prepare_splits.py --download`). 10BT'nin tamamı kullanılmaz:
-bütün dosyalara eşit aralıkla dağılmış sabit bir belge örneği alınır. TinyStories'e ait eski çıktılar
-(`data/splits`, `data/tokens`, `manifests/data.json`, `tokenizer/tinystories_*`) silinmedi ama artık kullanılmıyor.
+bütün dosyalara eşit aralıkla dağılmış sabit bir belge örneği alınır.
 
 Ayarlar `configs/data.yaml`'dadır. Dört adım sırayla çalıştırılır:
 

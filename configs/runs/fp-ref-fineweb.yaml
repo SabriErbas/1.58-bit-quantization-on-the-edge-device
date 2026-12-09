@@ -1,9 +1,8 @@
 ## EĞİTİM İÇİN HİPERPAMRAMETRELER ##
 
 # Küçük FP referans koşusu, FineWeb-Edu verisiyle (yerelde RTX 3050).
-# fp-ref-yerel ile aynı ayarlar; yalnız run_id farklı. Eski ad TinyStories koşusuna ait:
-# runs/fp-ref-yerel/latest.pt bitmiş bir TinyStories koşusu olduğu için o adla
-# çalıştırmak eğitim yapmadan 'devam' eder. Bu yüzden ayrı ad kullanılıyor.
+# fp-ref-yerel ile aynı ayarlar; yalnız run_id farklı. fp-ref-yerel adı ve logu
+# TinyStories koşusuna ait olduğu için ayrı ad kullanılıyor.
 # Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
 run_id: fp-ref-fineweb
 model: configs/models/fp-ref.yaml

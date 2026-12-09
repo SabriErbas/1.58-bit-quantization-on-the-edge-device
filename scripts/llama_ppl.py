@@ -6,7 +6,7 @@ Kullanım:
   python scripts/llama_ppl.py runs/fp-ref/fp-ref-f16.gguf --chunks 200
   python scripts/llama_ppl.py ... --compare results/ppl/fp-ref_test_pt.json   # PyTorch ile farkı yazdır
 
-Komut: llama-perplexity -m <gguf> -f data/splits/test.txt -c 512 --no-escape
+Komut: llama-perplexity -m <gguf> -f data/fineweb/splits/test.txt -c 512 --no-escape
 --no-escape her zaman verilir (PLAN D-09). Süre ölçülür (K-11 için).
 Çıktı: results/ppl/<gguf adı>_test_llama.json; ham çıktı yanında .log olarak.
 """
