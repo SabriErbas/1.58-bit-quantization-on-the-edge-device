@@ -1,0 +1,21 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
+# ~64,5 M parametreli üç değerli (TQ2_0) model; iso-byte deneyi (vocab 4096).
+# Parametre: toplam 64,49 M = doğrusal 61,34 M + bağlı embedding 3,15 M (norm hariç).
+# Boyutlar 256'nın katı (PLAN B-2; TQ2_0 256'lık blok kullanıyor). Sözlük boyutu ve BOS/EOS tokenizer'dan gelir.
+# Context 512 run config'inde (train.ctx) verilir.
+
+hidden_size: 768              # d_model, token vektörü boyutu
+intermediate_size: 2304       # d_ff (SwiGLU), hidden_size'ın 3 katı
+num_hidden_layers: 8          # Transformer blok sayısı
+num_attention_heads: 12       # başlık boyutu 64 (768 / 12)
+tie_word_embeddings: true     # giriş embedding'i ve çıkış katmanı aynı matris
+rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı
+rope_theta: 10000.0           # RoPE (token konumu) frekans tabanı
+init_std: 0.02                # başlangıç ağırlıkları N(0; 0,02)
+scaled_residual_init: true    # o_proj ve down_proj için 0,02 / sqrt(2 * katman) (GPT-2 düzeni)
+
+## KUANTİZASYON (G-12, src/bitirme/quant.py) ##
+quant: ternary                # doğrusal katmanlar BitLinear: γ = ortalama|W|, {-γ, 0, +γ}, STE
+act_bits: null                # null = yalnız ağırlık (§2.1 belgesi); 8 = token başına absmax (K-14 açık)
+quant_embedding: true         # tied embedding + lm_head da üç değerli (§2.1); false = FP (yedek senaryo)

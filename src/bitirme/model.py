@@ -2,7 +2,7 @@
 
 Model doğrudan transformers'ın LlamaForCausalLM'i; llama.cpp'nin
 convert_hf_to_gguf.py betiği bu biçimi tanıyor. Üç değerli koşularda doğrusal
-katmanlar daha sonra BitLinear ile değiştirilecek (G-12).
+katmanlar quant.apply_quant ile BitLinear'a çevrilir (G-12).
 """
 
 from __future__ import annotations
@@ -96,9 +96,18 @@ def save_hf(model: LlamaForCausalLM, out_dir: str | Path, tokenizer_model: str |
     Tokenizer'dan iki dosya kopyalanır (PLAN D-09):
       tokenizer.model        SentencePiece modeli (dönüştürücü bu adı arar)
       tokenizer_config.json  add_prefix_space=false; yoksa llama.cpp başa boşluk ekler
+
+    Üç değerli modelde (BitLinear, G-12) gizli FP ağırlıklar değil, eğitimde
+    görülen W_q = round-clip(W/γ)·γ yazılır; klasör düz LlamaForCausalLM olur.
     """
+    from .quant import is_ternary, ternary_state_dict
+
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if is_ternary(model):
+        plain = LlamaForCausalLM(model.config)
+        plain.load_state_dict({k: v.detach().cpu() for k, v in ternary_state_dict(model).items()})
+        model = plain
     model.save_pretrained(out_dir, safe_serialization=True)
     tokenizer_model = Path(tokenizer_model)
     shutil.copy2(tokenizer_model, out_dir / "tokenizer.model")
