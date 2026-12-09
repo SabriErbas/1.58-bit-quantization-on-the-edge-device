@@ -10,10 +10,12 @@ import pytest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from bitirme.train import lr_at, plan_steps, train  # noqa: E402
+from bitirme.config import load_yaml  # noqa: E402
+from bitirme.model import build_config, build_model, count_params  # noqa: E402
+from bitirme.train import lr_at, make_optimizer, plan_steps, train  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-TOKENIZER = ROOT / "tokenizer" / "tinystories_bpe4096.model"
+TOKENIZER = ROOT / "tokenizer" / "fineweb_bpe4096.model"
 pytestmark = pytest.mark.skipif(not TOKENIZER.exists(), reason="tokenizer/ yok")
 
 
@@ -84,3 +86,49 @@ def test_schedule_and_plan():
     cfg["train"]["tokens"] = 1000 * 16 + 1
     with pytest.raises(ValueError):
         plan_steps(cfg)
+
+
+def test_resume_matches_uninterrupted_epoch_loader(tmp_path):
+    """Tek epoch yükleyici + BOS + bağlı embedding + WSD(min 0) ile de devam = kesintisiz."""
+    cfg = make_cfg(tmp_path, schedule="wsd")
+    (tmp_path / "model.yaml").write_text(
+        "hidden_size: 64\nintermediate_size: 96\nnum_hidden_layers: 2\nnum_attention_heads: 2\n"
+        "tie_word_embeddings: true\ndim_multiple: 32\nscaled_residual_init: true\n")
+    cfg["data_seed"] = 7
+    cfg["train"].update({"loader": "epoch", "bos_first": True, "min_lr_ratio": 0.0, "wd_embedding": False,
+                         "grad_accum": 2, "tokens": 8 * 4 * 32 * 2, "warmup_tokens": 2 * 4 * 32 * 2})
+    train(cfg, tmp_path / "a", tmp_path / "a.jsonl", device="cpu")
+    train(cfg, tmp_path / "b", tmp_path / "b.jsonl", device="cpu", stop_after_steps=3)
+    train(cfg, tmp_path / "b", tmp_path / "b.jsonl", device="cpu")
+    a, b = losses(tmp_path / "a.jsonl", "train", "loss"), losses(tmp_path / "b.jsonl", "train", "loss")
+    assert [s for s, _ in a] == [s for s, _ in b]
+    assert all(math.isclose(x, y, rel_tol=0, abs_tol=1e-6) for (_, x), (_, y) in zip(a, b)), (a, b)
+    cfg["train"]["tokens"] = 10**9  # train.bin bu kadar pencere içermiyor
+    with pytest.raises(ValueError):
+        train(cfg, tmp_path / "c", tmp_path / "c.jsonl", device="cpu")
+
+
+def test_iso_f16_plan_and_model():
+    cfg = load_yaml(ROOT / "configs" / "runs" / "iso-f16.yaml")
+    plan = plan_steps(cfg)
+    assert plan["tok_per_step"] == 262_144 and plan["total"] == 5120 and plan["warmup"] == 256
+    assert plan["eval_every"] == 256 and plan["ckpt_every"] == 128
+    assert sorted(plan["frac_steps"]) == [1280, 2560, 3430, 3840, 4608]
+    tr = cfg["train"]
+    assert lr_at(255, plan, tr) == pytest.approx(1e-3)
+    assert lr_at(3429, plan, tr) == 1e-3 and lr_at(3430, plan, tr) == 1e-3
+    assert lr_at(3431, plan, tr) < 1e-3
+    assert lr_at(5119, plan, tr) == pytest.approx(1e-3 / 1690)
+
+    mcfg = load_yaml(ROOT / cfg["model"])
+    model = build_model(build_config(mcfg, TOKENIZER, ctx=512), seed=1,
+                        scaled_residual_init=mcfg["scaled_residual_init"])
+    p = count_params(model)
+    assert p["total"] - p["other"] == 8_273_920 and p["output"] == 0  # bağlı embedding
+    assert model.lm_head.weight is model.model.embed_tokens.weight
+    std = model.model.layers[0].mlp.down_proj.weight.std().item()
+    assert std == pytest.approx(0.02 / 10 ** 0.5, rel=0.05)
+    assert model.model.layers[0].mlp.up_proj.weight.std().item() == pytest.approx(0.02, rel=0.05)
+    groups = make_optimizer(model, tr, "cpu").param_groups
+    assert sum(p.numel() for p in groups[0]["params"]) == 6_963_200  # yalnız gövde matrisleri
+    assert len(groups[0]["params"]) == 35

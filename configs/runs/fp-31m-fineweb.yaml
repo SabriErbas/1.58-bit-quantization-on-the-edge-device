@@ -1,0 +1,52 @@
+## EĞİTİM İÇİN HİPERPAMRAMETRELER ##
+
+# ~31 M parametreli FP koşusu, FineWeb-Edu verisiyle (yerelde RTX 3050).
+# Ölçülen hız ~29 bin token/s -> T = 102,4 M yaklaşık 1,1 saat.
+# Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
+run_id: fp-31m-fineweb
+model: configs/models/fp-31m.yaml
+seed: 0
+
+train:
+  tokens: 102_400_000     # T; adım başına token'ın (batch * ctx * grad_accum) tam katı olmalı
+  # PLAN'daki T = 100 M'ye en yakın tam değer: 6250 adım x 16.384 token.
+  # Train ayrımı 206 M token; pencereler rastgele seçildiği için bu T'de token'ların ~%21'i tekrar görülür.
+  batch_size: 16
+  # Bir adımda GPU'ya giren pencere sayısı. 32 bu modelde 4 GB'a sığmıyor (OOM), 16 sığıyor (~2,7 GB).
+  grad_accum: 2
+  # 2 batch'in gradyanı biriktirilip sonra ağırlık güncelleniyor. 16 x 2 = 32 pencere,
+  # yani güncelleme başına yine 16.384 token (fp-ref'le aynı).
+  ctx: 512
+  # context length : Modelin ne kadar geriyi görebildiği : attaiton headde giren token sayısı
+  lr: 6.0e-4 # öğrenme oranı
+  # fp-ref'teki 1e-3'ten düşük: model ~6 kat büyük, güncelleme başına token sayısı ise aynı (küçük).
+  # Kesin değer LR pilotunda (G-20, K-05) belirlenecek.
+  min_lr_ratio: 0.1       # çizelgenin sonundaki LR = lr * min_lr_ratio
+  warmup_tokens: 2_048_000
+  # Eğitimin başında lr'nin sıfırdan hedef değere (6e-4) doğrusal olarak yükseldiği süre. Süre token cinsinden veriliyor.
+  # 125 adım, T'nin %2'si.
+  schedule: cosine        # cosine | wsd (K-05 açık)
+  wsd_decay_frac: 0.2     # yalnız wsd: son %20'de doğrusal azalma
+  weight_decay: 0.1
+  # AdamW'nin ağırlıkları her adımda biraz sıfıra doğru çekmesi. Aşırı büyük ağırlıkları ve ezberlemeyi engelleyen bir düzenlileştirme.
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16             # bf16 (CUDA'da autocast) | fp32
+  # mimairimiz mixed precision
+  compile: false
+
+eval:
+  every_tokens: 4_096_000 # kaç tokende bir ölçüm yapılacağı
+  # 250 adımda bir; koşu boyunca 25 ölçüm.
+  val_tokens: 1_048_576
+  # val.bin'in başından sabit pencereler; ctx'in katı. data setten başta hep sabit bu veri ile
+  batch_size: 16
+  # ölçümde bir seferde GPU'ya giren pencere sayısı; eğitimdeki batch_size ile aynı tutuldu.
+
+checkpoint:
+  every_tokens: 8_192_000 # kesintiye karşı "latest.pt" sıklığı (500 adımda bir)
+  at_fracs: [0.9]         # kalıcı kontrol noktaları; 0.9 QAT dalı için (PLAN B-5); 5625. adım
+
+log:
+  every_steps: 10

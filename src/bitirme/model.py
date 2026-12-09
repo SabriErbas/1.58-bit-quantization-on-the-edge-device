@@ -17,6 +17,8 @@ from transformers import LlamaConfig, LlamaForCausalLM
 
 # llama.cpp TQ1_0/TQ2_0 256'lık bloklar kullanıyor; satır uzunluğu 256'nın katı
 # olmayan tensörleri llama-quantize sessizce Q4_0'a düşürüyor (PLAN B-2).
+# Varsayılan katlık bu; kuantize edilmeyen kollar (F16, Q8_0) model ayarında
+# `dim_multiple` ile küçültebilir (ör. 32).
 BLOCK = 256
 
 
@@ -28,9 +30,10 @@ def build_config(model_cfg: dict, tokenizer_model: str | Path, ctx: int = 512) -
     sp = spm.SentencePieceProcessor(model_file=str(tokenizer_model))
     d, ffn = model_cfg["hidden_size"], model_cfg["intermediate_size"]
     heads = model_cfg["num_attention_heads"]
+    mult = int(model_cfg.get("dim_multiple", BLOCK))
     for name, v in (("hidden_size", d), ("intermediate_size", ffn)):
-        if v % BLOCK:
-            raise ValueError(f"{name}={v} {BLOCK}'nın katı değil (PLAN B-2)")
+        if v % mult:
+            raise ValueError(f"{name}={v} {mult}'nın katı değil (PLAN B-2, dim_multiple)")
     if d % heads:
         raise ValueError(f"hidden_size={d}, num_attention_heads={heads}'a bölünmüyor")
 
@@ -46,6 +49,7 @@ def build_config(model_cfg: dict, tokenizer_model: str | Path, ctx: int = 512) -
         rms_norm_eps=float(model_cfg.get("rms_norm_eps", 1e-5)),
         rope_theta=float(model_cfg.get("rope_theta", 10000.0)),
         tie_word_embeddings=bool(model_cfg.get("tie_word_embeddings", False)),
+        initializer_range=float(model_cfg.get("init_std", 0.02)),
         bos_token_id=sp.bos_id(),
         eos_token_id=sp.eos_id(),
         attention_bias=False,
@@ -53,10 +57,21 @@ def build_config(model_cfg: dict, tokenizer_model: str | Path, ctx: int = 512) -
     )
 
 
-def build_model(config: LlamaConfig, seed: int) -> LlamaForCausalLM:
-    """Aynı tohum -> aynı başlangıç ağırlıkları."""
+def build_model(config: LlamaConfig, seed: int, scaled_residual_init: bool = False) -> LlamaForCausalLM:
+    """Aynı tohum -> aynı başlangıç ağırlıkları.
+
+    Tüm doğrusal katmanlar ve embedding N(0; initializer_range) ile başlar (HF varsayılanı).
+    scaled_residual_init: artık akışa yazan o_proj ve down_proj için std / sqrt(2 * katman)
+    (GPT-2 düzeni).
+    """
     torch.manual_seed(seed)
     model = LlamaForCausalLM(config)
+    if scaled_residual_init:
+        std = config.initializer_range / (2 * config.num_hidden_layers) ** 0.5
+        with torch.no_grad():
+            for layer in model.model.layers:
+                torch.nn.init.normal_(layer.self_attn.o_proj.weight, mean=0.0, std=std)
+                torch.nn.init.normal_(layer.mlp.down_proj.weight, mean=0.0, std=std)
     return model
 
 

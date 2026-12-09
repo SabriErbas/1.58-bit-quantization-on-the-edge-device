@@ -1,0 +1,15 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
+# ~31 M parametreli FP model (FineWeb-Edu, yerelde RTX 3050).
+# fp-ref'in büyütülmüş hâli: genişlik 256 -> 512, katman 4 -> 8.
+# Parametre: toplam 31,5 M = doğrusal 27,3 M + embedding 2,1 M + çıkış 2,1 M.
+# AS1'in model ailesi G-16'da ayrıca belirlenecek.
+# Boyutlar 256'nın katı (PLAN B-2). Sözlük boyutu ve BOS/EOS tokenizer'dan gelir.
+
+hidden_size: 512              # token vektörü boyutu
+intermediate_size: 1536       # ffn iç genişliği 256 nın katı (hidden_size'ın 3 katı, fp-ref'teki oranla aynı)
+num_hidden_layers: 8          # Transformer blok sayısı
+num_attention_heads: 8        # başlık boyutu 64 (512 / 8, fp-ref'le aynı)
+tie_word_embeddings: false    # embedding ve çıkış ağırlıkları ayrı (K-01 kararına göre değişebilir)
+rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı
+rope_theta: 10000.0           # RoPE (token konumu) frekans tabanı

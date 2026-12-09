@@ -25,7 +25,7 @@ def data_paths() -> dict[str, Path]:
     """configs/data.yaml'a göre token dosyaları, test metni ve tokenizer yolları.
 
     Tokenizer dosya adı veri betikleriyle aynı kuralla kurulur:
-    tokenizer/tinystories_<model_type><vocab_size>.model
+    tokenizer/<dataset.name>_<model_type><vocab_size>.model
     """
     cfg = load_yaml(DATA_CONFIG)
     tk, paths = cfg["tokenizer"], cfg["paths"]
@@ -36,6 +36,6 @@ def data_paths() -> dict[str, Path]:
         "val_bin": tokens / "val.bin",
         "test_bin": tokens / "test.bin",
         "test_txt": resolve(paths["splits_dir"]) / "test.txt",
-        "tokenizer_model": tok_dir / f"tinystories_{tk['model_type']}{tk['vocab_size']}.model",
+        "tokenizer_model": tok_dir / f"{cfg['dataset']['name']}_{tk['model_type']}{tk['vocab_size']}.model",
         "tokenizer_config": tok_dir / "tokenizer_config.json",
     }

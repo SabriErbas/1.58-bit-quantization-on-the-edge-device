@@ -31,7 +31,7 @@ import torch
 import torch.nn.functional as F
 
 from .config import ROOT, data_paths, load_yaml, resolve
-from .data import TokenWindowLoader
+from .data import EpochWindowLoader, TokenWindowLoader
 from .eval import fixed_val_windows, load_tokens, val_loss
 from .model import build_config, build_model, count_params, describe, save_hf
 
@@ -90,9 +90,17 @@ def lr_at(step: int, plan: dict, tr: dict) -> float:
 
 
 def make_optimizer(model: torch.nn.Module, tr: dict, device: str) -> torch.optim.AdamW:
-    """2+ boyutlu ağırlıklara weight decay; norm ağırlıklarına yok (nanoGPT düzeni)."""
-    decay = [p for p in model.parameters() if p.dim() >= 2]
-    no_decay = [p for p in model.parameters() if p.dim() < 2]
+    """2+ boyutlu ağırlıklara weight decay; norm ağırlıklarına yok (nanoGPT düzeni).
+
+    wd_embedding: false ise embedding (ve bağlı değilse çıkış katmanı) da decay almaz;
+    yalnız gövdenin 2B matrisleri alır. Varsayılan true (eski koşularla aynı).
+    """
+    skip = set()
+    if not tr.get("wd_embedding", True):
+        skip = {id(model.get_input_embeddings().weight), id(model.get_output_embeddings().weight)}
+    params = list(model.parameters())  # bağlı ağırlık bir kez gelir
+    decay = [p for p in params if p.dim() >= 2 and id(p) not in skip]
+    no_decay = [p for p in params if p.dim() < 2 or id(p) in skip]
     groups = [{"params": decay, "weight_decay": float(tr["weight_decay"])},
               {"params": no_decay, "weight_decay": 0.0}]
     return torch.optim.AdamW(groups, lr=float(tr["lr"]), betas=(float(tr["beta1"]), float(tr["beta2"])),
@@ -166,12 +174,27 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
 
     use_bf16 = tr.get("dtype", "bf16") == "bf16" and device.startswith("cuda")
     amp = torch.bfloat16 if use_bf16 else None
+    if tr.get("tf32") and device.startswith("cuda"):
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
 
-    config = build_config(load_yaml(resolve(cfg["model"])), tok_model, ctx=tr["ctx"])
-    model = build_model(config, seed=cfg["seed"]).to(device)
+    model_cfg = load_yaml(resolve(cfg["model"]))
+    config = build_config(model_cfg, tok_model, ctx=tr["ctx"])
+    model = build_model(config, seed=cfg["seed"],
+                        scaled_residual_init=bool(model_cfg.get("scaled_residual_init", False))).to(device)
     opt = make_optimizer(model, tr, device)
-    loader = TokenWindowLoader(train_bin, tr["batch_size"], tr["ctx"], seed=cfg["seed"])
+    data_seed = cfg.get("data_seed", cfg["seed"])  # veri sırası; init tohumundan ayrı tutulabilir
+    bos_id = config.bos_token_id if tr.get("bos_first") else None
+    if tr.get("loader", "random") == "epoch":
+        loader = EpochWindowLoader(train_bin, tr["batch_size"], tr["ctx"], seed=data_seed, bos_id=bos_id)
+        loader.ensure_capacity(tr["tokens"])
+    else:
+        if bos_id is not None:
+            raise ValueError("bos_first yalnız loader: epoch ile destekleniyor")
+        loader = TokenWindowLoader(train_bin, tr["batch_size"], tr["ctx"], seed=data_seed)
     val_windows = fixed_val_windows(load_tokens(val_bin), cfg["eval"]["val_tokens"], tr["ctx"])
+    if bos_id is not None:
+        val_windows[:, 0] = bos_id  # eğitimle aynı biçim: pencere BOS ile başlar
     fwd = torch.compile(model) if tr.get("compile") else model
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -260,6 +283,6 @@ def checkpoint_to_hf(ckpt: Path, out_dir: Path) -> Path:
     cfg = st["run_cfg"]
     tok_model = resolve((cfg.get("data") or {}).get("tokenizer_model", data_paths()["tokenizer_model"]))
     config = build_config(load_yaml(resolve(cfg["model"])), tok_model, ctx=cfg["train"]["ctx"])
-    model = build_model(config, seed=0)
+    model = build_model(config, seed=0)  # ağırlıklar hemen üzerine yazılıyor; init önemsiz
     model.load_state_dict(st["model"])
     return save_hf(model, out_dir, tok_model)

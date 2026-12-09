@@ -1,34 +1,46 @@
 # Veri ve tokenizer ayarları.
 # Öneri metnine göre bu ayarlar İP1 sonunda dondurulur; sonra değiştirilmez.
 # Bir değeri değiştirirsen bütün veri adımlarını yeniden çalıştır ve
-# manifests/data.json'daki değişikliği commit'le.
+# manifests/data-fineweb.json'daki değişikliği commit'le.
+#
+# Not: Veri kümesi TinyStories'ten FineWeb-Edu'ya geçirildi. TinyStories ayarları
+# git geçmişinde duruyor; onun çıktıları (data/splits, data/tokens,
+# manifests/data.json, tokenizer/tinystories_*) silinmedi ama artık kullanılmıyor.
 
 dataset:
-  repo: roneneldan/TinyStories
-  # Hugging Face deposundaki sabit sürüm (commit). Böylece iki makine de
-  # aynı dosyaları indirir, depo sonradan güncellense bile.
-  revision: f54c09fd23315a6f9c86f9dc80f725de7d8f9c64
-  train_glob: data/train-*.parquet       # resmî eğitim ayrımı (4 dosya)
-  test_glob: data/validation-*.parquet   # resmî doğrulama ayrımı -> bizim test kümemiz
+  name: fineweb                       # tokenizer dosya adının öneki: tokenizer/<name>_<tür><sözlük>.model
+  repo: HuggingFaceFW/fineweb-edu
+  # Hugging Face deposundaki sabit sürüm (commit). Yerel dosyalar eksikse bu sürümden indirilir.
+  revision: 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9
+  files_glob: sample/10BT/*.parquet   # raw_dir altındaki 14 parquet dosyası (~10 milyar token, 9,67 milyon belge)
+
+# FineWeb-Edu'nun resmî train/test ayrımı yok. 10BT'nin tamamı belleğe sığmaz ve bu
+# proje için gerekmez, bu yüzden belgelerden sabit bir örnek alınır: tüm dosyalara eşit
+# aralıkla dağılmış satır grupları (her grup ~1000 belge).
+# İso-byte deneyi (9 Ara 2026): her kol D = 5120 adım x 262.144 = 1.342.177.280 token'ı
+# tek epoch'ta, tekrarsız görür. 1,05 milyon belge ~1,43 milyar train token'ı verir (%6 pay).
+sample:
+  docs: 1050000        # örneğe alınacak yaklaşık belge sayısı (satır grubu sayısı yukarı yuvarlanır)
 
 split:
-  val_stories: 10000   # eğitim verisinden ayrılan doğrulama hikâyesi sayısı
+  val_docs: 2000       # eğitim sırasında izleme için
+  test_docs: 2000      # yalnızca son değerlendirmede kullanılır (llama.cpp perplexity de bunu okur)
+  tokenizer_docs: 30000  # yalnızca tokenizer eğitimi için ayrı dilim; model eğitimine girmez
   seed: 1234           # karıştırma tohumu; aynı tohum = aynı ayrım
 
-# Hikâyeler tek bir uzun metin gibi art arda yazılır; aralarına bu ayraç konur.
-# Hikâyelerin içinde en fazla iki satır sonu bırakıldığı için üç satır sonu
-# yalnızca hikâye sınırında görülür.
+# Belgeler tek bir uzun metin gibi art arda yazılır; aralarına bu ayraç konur.
+# Belgelerin içinde en fazla iki satır sonu bırakıldığı için üç satır sonu
+# yalnızca belge sınırında görülür.
 separator: "\n\n\n"
 
 tokenizer:
   vocab_size: 4096
   model_type: bpe
-  train_stories: 300000        # tokenizer'ı eğitmek için kullanılacak eğitim hikâyesi sayısı
   character_coverage: 0.9995   # nadir karakterler bayt token'larıyla gösterilir
 
 paths:
-  raw_dir: data/raw            # indirilen parquet dosyaları (git'e girmez)
-  splits_dir: data/splits      # train/val/test metinleri (git'e girmez)
-  tokens_dir: data/tokens      # token dizileri, uint16 (git'e girmez)
-  tokenizer_dir: tokenizer     # tokenizer modeli (git'e girer)
-  manifest: manifests/data.json  # özetler ve sayımlar (git'e girer)
+  raw_dir: data/raw/fineweb-edu-10BT   # parquet dosyaları (git'e girmez)
+  splits_dir: data/fineweb/splits      # train/val/test metinleri (git'e girmez)
+  tokens_dir: data/fineweb/tokens      # token dizileri, uint16 (git'e girmez)
+  tokenizer_dir: tokenizer             # tokenizer modeli (git'e girer)
+  manifest: manifests/data-fineweb.json  # özetler ve sayımlar (git'e girer)

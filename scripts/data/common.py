@@ -33,7 +33,7 @@ def sha256_file(p: Path) -> str:
 
 
 def read_jsonl(p: Path):
-    """Her satırı bir hikâye olan JSONL dosyasından metinleri sırayla verir."""
+    """Her satırı bir belge olan JSONL dosyasından metinleri sırayla verir."""
     with open(p, encoding="utf-8") as f:
         for line in f:
             yield json.loads(line)["text"]

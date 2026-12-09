@@ -1,0 +1,704 @@
+{
+  "splits": {
+    "source": {
+      "repo": "HuggingFaceFW/fineweb-edu",
+      "revision": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
+      "files": {
+        "sample/10BT/000_00000.parquet": "b1ba7b2ce4cb5ea6ef42dca40263eabb85f37700d01693a68e9b30a31d78e871",
+        "sample/10BT/001_00000.parquet": "3fcf2dc69cd52503986276d3d2d26a8c356d0f2ea28a0de4fdbda8cf87755693",
+        "sample/10BT/002_00000.parquet": "547ae182d132c9f06b6ce63149567208ea9f57630bfd9b1a2938e504f0c9ebd7",
+        "sample/10BT/003_00000.parquet": "22184e6eb25759ddd97783751ffc73e1705dfa2542e630dae1f2a8bac8ee6ddb",
+        "sample/10BT/004_00000.parquet": "33557ddd87a07a4ae6fcaf7a4789c7b484e5cc0c273ca12a65b74200e6d8748b",
+        "sample/10BT/005_00000.parquet": "e08d79927ecb377786572cd854817c748ceb8880878b1a0eb91abf8c85d505ea",
+        "sample/10BT/006_00000.parquet": "554fa2613c9261d6c9c396caab881de3160175794c6c3e1856bf28a0e9cb9b76",
+        "sample/10BT/007_00000.parquet": "4b7d1f697d4afff7f5f65cb7aa4d83acc6db716da4d46ea23399d0c50608c6e3",
+        "sample/10BT/008_00000.parquet": "a6d9dcc0c72ecd7c7f0173c2d06b3a4249a2ccaa94961469d1a522ca689bbf1a",
+        "sample/10BT/009_00000.parquet": "f836cd3c70b95776699eb6c356b2dbf702816e25dcf39992f5c80a29029d23c3",
+        "sample/10BT/010_00000.parquet": "e5a2eae25f057f0856a10bfae314c6ca8ea8bb08456d2131e9e89b2b8305e2f6",
+        "sample/10BT/011_00000.parquet": "db71cf0425bb3d1813a09f12ff1acd6dabdfb91a2e4f141960254ee5a7f036e7",
+        "sample/10BT/012_00000.parquet": "08b47a3e1c25161f796d2f8dbf99ccf60affdebdcea4910833d0d5783315551f",
+        "sample/10BT/013_00000.parquet": "b393f51fefab26cd6f4c8f65707c1924f6666c4961a0ebebe04bb57f7ec832de"
+      },
+      "row_groups": [
+        [
+          "sample/10BT/000_00000.parquet",
+          0
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          64
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          128
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          192
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          256
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          320
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          384
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          448
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          512
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          576
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          640
+        ],
+        [
+          "sample/10BT/000_00000.parquet",
+          704
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          42
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          106
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          170
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          234
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          298
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          362
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          426
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          490
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          554
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          618
+        ],
+        [
+          "sample/10BT/001_00000.parquet",
+          682
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          17
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          81
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          145
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          209
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          273
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          337
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          401
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          465
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          529
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          593
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          657
+        ],
+        [
+          "sample/10BT/002_00000.parquet",
+          721
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          58
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          122
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          186
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          250
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          314
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          378
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          442
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          506
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          570
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          634
+        ],
+        [
+          "sample/10BT/003_00000.parquet",
+          698
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          28
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          92
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          156
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          220
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          284
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          348
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          412
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          476
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          540
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          604
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          668
+        ],
+        [
+          "sample/10BT/004_00000.parquet",
+          732
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          51
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          115
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          179
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          243
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          307
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          371
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          435
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          499
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          563
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          627
+        ],
+        [
+          "sample/10BT/005_00000.parquet",
+          691
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          17
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          81
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          145
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          209
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          273
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          337
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          401
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          465
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          529
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          593
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          657
+        ],
+        [
+          "sample/10BT/006_00000.parquet",
+          721
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          53
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          117
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          181
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          245
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          309
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          373
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          437
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          501
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          565
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          629
+        ],
+        [
+          "sample/10BT/007_00000.parquet",
+          693
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          32
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          96
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          160
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          224
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          288
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          352
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          416
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          480
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          544
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          608
+        ],
+        [
+          "sample/10BT/008_00000.parquet",
+          672
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          12
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          76
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          140
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          204
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          268
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          332
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          396
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          460
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          524
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          588
+        ],
+        [
+          "sample/10BT/009_00000.parquet",
+          652
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          3
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          67
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          131
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          195
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          259
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          323
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          387
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          451
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          515
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          579
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          643
+        ],
+        [
+          "sample/10BT/010_00000.parquet",
+          707
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          41
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          105
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          169
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          233
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          297
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          361
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          425
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          489
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          553
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          617
+        ],
+        [
+          "sample/10BT/011_00000.parquet",
+          681
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          10
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          74
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          138
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          202
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          266
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          330
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          394
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          458
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          522
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          586
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          650
+        ],
+        [
+          "sample/10BT/012_00000.parquet",
+          714
+        ],
+        [
+          "sample/10BT/013_00000.parquet",
+          46
+        ],
+        [
+          "sample/10BT/013_00000.parquet",
+          110
+        ]
+      ]
+    },
+    "seed": 1234,
+    "separator": "\n\n\n",
+    "removed": {
+      "empty": 0,
+      "duplicates": 84
+    },
+    "docs_changed_by_cleaning": 0,
+    "splits": {
+      "train": {
+        "docs": 146916,
+        "sha256": "9e364248e50e91eb70778f2b20ea5182e95bd0aec93231a4c6b96bcf2eca6a5a"
+      },
+      "val": {
+        "docs": 2000,
+        "sha256": "faf6345f8d6a11090d2525e9cc7cd8d30f996940f297c337668e42487c07905a"
+      },
+      "test": {
+        "docs": 2000,
+        "sha256": "6e2eec4fffd49500c411c5ce39ee7cb2e5ee39312f3c2232639c58c99cfcfa6d"
+      }
+    },
+    "test_txt_sha256": "92c7625a8bc8e98e25a3183ef443b258e68295dfc6e50d544c601d7175b247bb"
+  },
+  "tokenizer": {
+    "file": "tokenizer/fineweb_bpe4096.model",
+    "sha256": "fa6f672d05a4e66cd75d1741935e38be525e45f86ef7aa0f805308c3da448723",
+    "vocab_size": 4096,
+    "model_type": "bpe",
+    "train_docs": 30000,
+    "character_coverage": 0.9995,
+    "options": {
+      "byte_fallback": true,
+      "split_digits": true,
+      "normalization_rule_name": "identity",
+      "remove_extra_whitespaces": false,
+      "add_dummy_prefix": false,
+      "allow_whitespace_only_pieces": true,
+      "unk_id": 0,
+      "bos_id": 1,
+      "eos_id": 2,
+      "pad_id": -1
+    },
+    "hf_tokenizer_config": {
+      "add_prefix_space": false,
+      "add_bos_token": true,
+      "add_eos_token": false
+    },
+    "sentencepiece_version": "0.2.2"
+  },
+  "tokens": {
+    "tokenizer_sha256": "fa6f672d05a4e66cd75d1741935e38be525e45f86ef7aa0f805308c3da448723",
+    "separator_ids": [
+      13,
+      13,
+      13
+    ],
+    "dtype": "uint16",
+    "splits": {
+      "train": {
+        "docs": 146916,
+        "tokens": 206198650,
+        "sha256": "4441f78aae2b2e4dde1d9276baabe0195586e31a345a97e282c0420d8348c4c9"
+      },
+      "val": {
+        "docs": 2000,
+        "tokens": 2975795,
+        "sha256": "cc5a180d2a9e63420e639d5c5582929b94cda45f9e3627b5a8c5dc96bb6f7d9b"
+      },
+      "test": {
+        "docs": 2000,
+        "tokens": 2715980,
+        "sha256": "580056ba571ec78e8bcfbf82472409d9cfc9dfa04f36c87628ab319f8b61afeb"
+      }
+    }
+  }
+}

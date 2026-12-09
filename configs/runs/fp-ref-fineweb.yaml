@@ -1,0 +1,45 @@
+## EĞİTİM İÇİN HİPERPAMRAMETRELER ##
+
+# Küçük FP referans koşusu, FineWeb-Edu verisiyle (yerelde RTX 3050).
+# fp-ref-yerel ile aynı ayarlar; yalnız run_id farklı. Eski ad TinyStories koşusuna ait:
+# runs/fp-ref-yerel/latest.pt bitmiş bir TinyStories koşusu olduğu için o adla
+# çalıştırmak eğitim yapmadan 'devam' eder. Bu yüzden ayrı ad kullanılıyor.
+# Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
+run_id: fp-ref-fineweb
+model: configs/models/fp-ref.yaml
+seed: 0
+
+train:
+  tokens: 40_960_000      # T; adım başına token'ın (batch * ctx * grad_accum) tam katı olmalı
+  batch_size: 32
+  grad_accum: 1
+  # Biriktirme yok her batch sonu ağırlık güncelleme var.
+  ctx: 512
+  # context length : Modelin ne kadar geriyi görebildiği : attaiton headde giren token sayısı
+  lr: 1.0e-3 # öğrenme oranı 
+  min_lr_ratio: 0.1       # çizelgenin sonundaki LR = lr * min_lr_ratio
+  warmup_tokens: 1_638_400
+  # Eğitimin başında lr'nin sıfırdan hedef değere (1e-3) doğrusal olarak yükseldiği süre. Süre token cinsinden veriliyor.
+  schedule: cosine        # cosine | wsd (K-05 açık)
+  wsd_decay_frac: 0.2     # yalnız wsd: son %20'de doğrusal azalma
+  weight_decay: 0.1
+  # AdamW'nin ağırlıkları her adımda biraz sıfıra doğru çekmesi. Aşırı büyük ağırlıkları ve ezberlemeyi engelleyen bir düzenlileştirme.
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16             # bf16 (CUDA'da autocast) | fp32
+  # mimairimiz mixed precision
+  compile: false
+
+eval:
+  every_tokens: 4_096_000 # kaç tokende bir ölçüm yapılacağı
+  val_tokens: 1_048_576  
+  # val.bin'in başından sabit pencereler; ctx'in katı. data setten başta hep sabit bu veri ile
+  batch_size: 32
+
+checkpoint:
+  every_tokens: 8_192_000 # kesintiye karşı "latest.pt" sıklığı
+  at_fracs: [0.9]         # kalıcı kontrol noktaları; 0.9 QAT dalı için (PLAN B-5)
+
+log:
+  every_steps: 10

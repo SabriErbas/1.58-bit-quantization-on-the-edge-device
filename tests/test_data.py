@@ -6,7 +6,7 @@ import pytest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from bitirme.data import TokenWindowLoader  # noqa: E402
+from bitirme.data import EpochWindowLoader, TokenWindowLoader  # noqa: E402
 
 
 @pytest.fixture
@@ -61,3 +61,52 @@ def test_windows_stay_in_bounds(bin_file):
     for _ in range(200):
         _, y = ld.next_batch()
         assert int(y.max()) <= 9_999
+
+
+# ------------------------------------------------------------ EpochWindowLoader
+
+def test_epoch_no_repeat_and_shift(bin_file):
+    ld = EpochWindowLoader(bin_file, batch_size=8, ctx=16, seed=0)
+    assert ld.n_windows == (10_000 - 1) // 16
+    starts = []
+    for _ in range(ld.n_windows // 8):
+        x, y = ld.next_batch()
+        assert torch.equal(y, x + 1) and torch.equal(x[:, 1:], x[:, :-1] + 1)
+        assert bool((x[:, 0] % 16 == 0).all())  # pencereler 16'nın katında başlar (örtüşmez)
+        starts += x[:, 0].tolist()
+    assert len(starts) == len(set(starts))  # tekrar yok
+    with pytest.raises(RuntimeError):
+        for _ in range(2):
+            ld.next_batch()
+
+
+def test_epoch_order_independent_of_microbatch(bin_file):
+    a, b = EpochWindowLoader(bin_file, 8, 16, seed=5), EpochWindowLoader(bin_file, 2, 16, seed=5)
+    for _ in range(10):
+        xa = a.next_batch()[0]
+        xb = torch.cat([b.next_batch()[0] for _ in range(4)])
+        assert torch.equal(xa, xb)
+
+
+def test_epoch_resume_and_bos(bin_file):
+    full = EpochWindowLoader(bin_file, 4, 16, seed=1, bos_id=1)
+    ref = [full.next_batch() for _ in range(10)]
+    assert bool((ref[0][0][:, 0] == 1).all())               # ilk girdi BOS
+    assert torch.equal(ref[0][0][:, 1:], ref[0][1][:, :-1])  # geri kalanı ve hedefler değişmez
+    first = EpochWindowLoader(bin_file, 4, 16, seed=1, bos_id=1)
+    for _ in range(6):
+        first.next_batch()
+    resumed = EpochWindowLoader(bin_file, 4, 16, seed=1, bos_id=1)
+    resumed.load_state_dict(first.state_dict())
+    for i in range(6, 10):
+        x, y = resumed.next_batch()
+        assert torch.equal(x, ref[i][0]) and torch.equal(y, ref[i][1])
+    with pytest.raises(ValueError):
+        EpochWindowLoader(bin_file, 4, 16, seed=2, bos_id=1).load_state_dict(first.state_dict())
+
+
+def test_epoch_capacity(bin_file):
+    ld = EpochWindowLoader(bin_file, 4, 16)
+    ld.ensure_capacity(ld.n_windows * 16)
+    with pytest.raises(ValueError):
+        ld.ensure_capacity((ld.n_windows + 1) * 16)

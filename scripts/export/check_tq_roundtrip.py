@@ -73,7 +73,7 @@ def run(cmd: list[str]) -> None:
 
 
 def find_sp_model(tok_dir: Path) -> Path | None:
-    """tokenizer.model ya da klasördeki tek *.model (ör. tinystories_bpe4096.model)."""
+    """tokenizer.model ya da klasördeki tek *.model (ör. fineweb_bpe4096.model)."""
     if (tok_dir / "tokenizer.model").is_file():
         return tok_dir / "tokenizer.model"
     models = sorted(tok_dir.glob("*.model"))

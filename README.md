@@ -32,10 +32,15 @@ uv'nin yönettiği Python'u, PyTorch'u (GPU'ya göre otomatik seçilir) ve
 
 ## Veri ve tokenizer
 
+Veri kümesi FineWeb-Edu (`sample/10BT`); ham parquet dosyaları `data/raw/fineweb-edu-10BT/`
+altında durur (git'e girmez, yoksa `prepare_splits.py --download`). 10BT'nin tamamı kullanılmaz:
+bütün dosyalara eşit aralıkla dağılmış sabit bir belge örneği alınır. TinyStories'e ait eski çıktılar
+(`data/splits`, `data/tokens`, `manifests/data.json`, `tokenizer/tinystories_*`) silinmedi ama artık kullanılmıyor.
+
 Ayarlar `configs/data.yaml`'dadır. Dört adım sırayla çalıştırılır:
 
 ```bash
-python scripts/data/prepare_splits.py      # 1. indir, temizle, train/val/test ayrımları
+python scripts/data/prepare_splits.py      # 1. FineWeb-Edu'dan örnek al, temizle, train/val/test ayrımları
 python scripts/data/train_tokenizer.py     # 2. SentencePiece tokenizer (yalnızca train)
 python scripts/data/tokenize_splits.py     # 3. ayrımları token dizilerine çevir
 python scripts/data/check_llamacpp_tokens.py  # 4. llama.cpp aynı test token'larını üretiyor mu
@@ -43,10 +48,10 @@ python scripts/data/check_llamacpp_tokens.py  # 4. llama.cpp aynı test token'la
 
 | Çıktı | Git'e girer mi | İçerik |
 |---|---|---|
-| `data/splits/*.jsonl`, `test.txt` | hayır | temizlenmiş hikâyeler |
-| `data/tokens/*.bin` | hayır | uint16 token dizileri |
+| `data/fineweb/splits/*.jsonl`, `test.txt` | hayır | temizlenmiş belgeler |
+| `data/fineweb/tokens/*.bin` | hayır | uint16 token dizileri |
 | `tokenizer/` | **evet** | tokenizer modeli ve llama.cpp ayarı |
-| `manifests/data.json` | **evet** | sayımlar ve SHA-256 özetleri |
+| `manifests/data-fineweb.json` | **evet** | sayımlar ve SHA-256 özetleri |
 
 - **İlk kez üreten kişi** dört adımı çalıştırır, `tokenizer/` ve `manifests/` klasörlerini commit'ler.
 - **Diğer kişi** `git pull` yapıp aynı dört komutu çalıştırır. Tokenizer yeniden eğitilmez;

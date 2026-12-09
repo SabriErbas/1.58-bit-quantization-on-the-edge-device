@@ -1,0 +1,18 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
+# İso-byte deneyi, F16 kolu (vocab 4096, bütçe ~16,6 MB; ayarlar belgesi 9 Ara 2026).
+# N = 5 x (4 x 320^2 + 3 x 320 x 1024) + 4096 x 320 = 6.963.200 + 1.310.720 = 8.273.920
+# (bağlı embedding bir kez sayılır, norm'lar hariç). Norm'larla 8.277.440.
+# GGUF F16: 8.273.920 x 2 bayt + norm'lar F32 (4 x 3.520) = 16.561.920 bayt ~ 16,56 MB.
+# Sözlük boyutu ve BOS/EOS tokenizer'dan gelir.
+
+hidden_size: 320              # token vektörü boyutu (d_model)
+intermediate_size: 1024       # SwiGLU iç genişliği (d_ff / d_model = 3,2)
+num_hidden_layers: 5          # Transformer blok sayısı
+num_attention_heads: 5        # başlık boyutu 64 (320 / 5)
+tie_word_embeddings: true     # giriş ve çıkış embedding'i aynı matris (dosya bütçesine bir kez girer)
+dim_multiple: 32              # F16 kuantize edilmez; 256 katlık şartı yalnız Q4/TQ2 kollarında
+init_std: 0.02                # N(0; 0,02)
+scaled_residual_init: true    # o_proj ve down_proj: 0,02 / sqrt(2 x 5) = 0,00632 (GPT-2)
+rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı
+rope_theta: 10000.0           # RoPE (token konumu) frekans tabanı

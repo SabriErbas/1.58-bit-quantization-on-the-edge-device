@@ -38,7 +38,7 @@ LLAMA_DIR = Path(os.environ.get("LLAMA_CPP_DIR", ROOT / "third_party" / "llama.c
 def main() -> None:
     cfg = load_config()
     tk = cfg["tokenizer"]
-    model_file = path(cfg, "tokenizer_dir") / f"tinystories_{tk['model_type']}{tk['vocab_size']}.model"
+    model_file = path(cfg, "tokenizer_dir") / f"{cfg['dataset']['name']}_{tk['model_type']}{tk['vocab_size']}.model"
     test_txt = path(cfg, "splits_dir") / "test.txt"
     test_bin = path(cfg, "tokens_dir") / "test.bin"
     sp = spm.SentencePieceProcessor(model_file=str(model_file))
