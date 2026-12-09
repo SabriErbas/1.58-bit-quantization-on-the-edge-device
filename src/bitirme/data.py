@@ -70,7 +70,7 @@ class TokenWindowLoader:
                 raise ValueError(f"kontrol noktasındaki {k}={state[k]}, şu anki {getattr(self, k)}")
         self.step = state["step"]
         self.tokens_seen = state["tokens_seen"]
-        self.gen.set_state(state["gen_state"])
+        self.gen.set_state(state["gen_state"].cpu())  # kontrol noktası GPU'ya yüklenmiş olabilir
 
 
 class EpochWindowLoader:

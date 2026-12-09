@@ -12,7 +12,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bitirme.config import load_yaml  # noqa: E402
 from bitirme.model import build_config, build_model, count_params  # noqa: E402
-from bitirme.train import lr_at, make_optimizer, plan_steps, train  # noqa: E402
+from bitirme.train import lr_at, make_optimizer, plan_steps, train, wd_at, wsd_decay_start  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKENIZER = ROOT / "tokenizer" / "fineweb_bpe4096.model"
@@ -106,6 +106,32 @@ def test_resume_matches_uninterrupted_epoch_loader(tmp_path):
     cfg["train"]["tokens"] = 10**9  # train.bin bu kadar pencere içermiyor
     with pytest.raises(ValueError):
         train(cfg, tmp_path / "c", tmp_path / "c.jsonl", device="cpu")
+
+
+def test_wd_off_at_decay():
+    tr = {"weight_decay": 0.1, "schedule": "wsd", "wsd_decay_frac": 0.330078125, "wd_off_at_decay": True}
+    plan = {"total": 5120}
+    assert wsd_decay_start(plan, tr) == 3430
+    assert wd_at(3429, plan, tr) == 0.1 and wd_at(3430, plan, tr) == 0.0
+    assert wd_at(5000, plan, {**tr, "wd_off_at_decay": False}) == 0.1
+    with pytest.raises(ValueError):
+        wd_at(0, plan, {**tr, "schedule": "cosine"})
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA yok")
+@pytest.mark.parametrize("loader", ["random", "epoch"])
+def test_resume_on_cuda(tmp_path, loader):
+    """GPU'da devam: kontrol noktası map_location=cuda ile yüklenince RNG durumları da
+    GPU'ya geliyor; set_rng_state CPU ister (9 Ara'da iso-f16 devamında yakalandı)."""
+    cfg = make_cfg(tmp_path)
+    if loader == "epoch":
+        cfg["train"].update({"loader": "epoch", "bos_first": True})
+    train(cfg, tmp_path / "a", tmp_path / "a.jsonl", device="cuda")
+    train(cfg, tmp_path / "b", tmp_path / "b.jsonl", device="cuda", stop_after_steps=3)
+    train(cfg, tmp_path / "b", tmp_path / "b.jsonl", device="cuda")
+    a, b = losses(tmp_path / "a.jsonl", "train", "loss"), losses(tmp_path / "b.jsonl", "train", "loss")
+    assert [s for s, _ in a] == [s for s, _ in b]
+    assert all(math.isclose(x, y, rel_tol=0, abs_tol=1e-5) for (_, x), (_, y) in zip(a, b)), (a, b)
 
 
 def test_iso_f16_plan_and_model():

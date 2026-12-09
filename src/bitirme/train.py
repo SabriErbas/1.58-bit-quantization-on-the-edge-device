@@ -34,6 +34,7 @@ from .config import ROOT, data_paths, load_yaml, resolve
 from .data import EpochWindowLoader, TokenWindowLoader
 from .eval import fixed_val_windows, load_tokens, val_loss
 from .model import build_config, build_model, count_params, describe, save_hf
+from .quant import apply_quant
 
 
 # ---------------------------------------------------------------- ayarlar
@@ -81,12 +82,28 @@ def lr_at(step: int, plan: dict, tr: dict) -> float:
         p = (step - warm) / max(1, total - warm)
         return low + 0.5 * (peak - low) * (1 + math.cos(math.pi * p))
     if tr["schedule"] == "wsd":
-        decay_start = total - int(total * float(tr.get("wsd_decay_frac", 0.2)))
+        decay_start = wsd_decay_start(plan, tr)
         if step < decay_start:
             return peak
         p = (step - decay_start) / max(1, total - decay_start)
         return peak + (low - peak) * p
     raise ValueError(f"bilinmeyen schedule: {tr['schedule']}")
+
+
+def wsd_decay_start(plan: dict, tr: dict) -> int:
+    """WSD'de doğrusal düşüşün başladığı adım (iso-byte: 3430)."""
+    return plan["total"] - int(plan["total"] * float(tr.get("wsd_decay_frac", 0.2)))
+
+
+def wd_at(step: int, plan: dict, tr: dict) -> float:
+    """Adım `step` için weight decay. wd_off_at_decay: true ise WSD düşüşü
+    başlayınca 0 olur (TQ2_0 kolu, PLAN §2.1)."""
+    if tr.get("wd_off_at_decay"):
+        if tr.get("schedule", "cosine") != "wsd":
+            raise ValueError("wd_off_at_decay yalnız schedule: wsd ile kullanılabilir")
+        if step >= wsd_decay_start(plan, tr):
+            return 0.0
+    return float(tr["weight_decay"])
 
 
 def make_optimizer(model: torch.nn.Module, tr: dict, device: str) -> torch.optim.AdamW:
@@ -181,7 +198,8 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
     model_cfg = load_yaml(resolve(cfg["model"]))
     config = build_config(model_cfg, tok_model, ctx=tr["ctx"])
     model = build_model(config, seed=cfg["seed"],
-                        scaled_residual_init=bool(model_cfg.get("scaled_residual_init", False))).to(device)
+                        scaled_residual_init=bool(model_cfg.get("scaled_residual_init", False)))
+    model = apply_quant(model, model_cfg).to(device)  # quant: ternary -> BitLinear (G-12)
     opt = make_optimizer(model, tr, device)
     data_seed = cfg.get("data_seed", cfg["seed"])  # veri sırası; init tohumundan ayrı tutulabilir
     bos_id = config.bos_token_id if tr.get("bos_first") else None
@@ -206,9 +224,10 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
         model.load_state_dict(st["model"])
         opt.load_state_dict(st["optimizer"])
         loader.load_state_dict(st["loader"])
-        torch.set_rng_state(st["torch_rng"])
+        # map_location=device RNG durumlarını da GPU'ya taşır; set_rng_state CPU ByteTensor ister.
+        torch.set_rng_state(st["torch_rng"].cpu())
         if st["cuda_rng"] is not None and torch.cuda.is_available():
-            torch.cuda.set_rng_state_all(st["cuda_rng"])
+            torch.cuda.set_rng_state_all([s.cpu() for s in st["cuda_rng"]])
         step = st["step"]
         truncate_log(log_path, step)
 
@@ -233,6 +252,7 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
         lr = lr_at(step, plan, tr)
         for g in opt.param_groups:
             g["lr"] = lr
+        opt.param_groups[0]["weight_decay"] = wd_at(step, plan, tr)  # grup 0 = decay alan matrisler
 
         loss_sum = 0.0
         for _ in range(tr["grad_accum"]):
@@ -282,7 +302,8 @@ def checkpoint_to_hf(ckpt: Path, out_dir: Path) -> Path:
     st = torch.load(ckpt, map_location="cpu", weights_only=False)
     cfg = st["run_cfg"]
     tok_model = resolve((cfg.get("data") or {}).get("tokenizer_model", data_paths()["tokenizer_model"]))
-    config = build_config(load_yaml(resolve(cfg["model"])), tok_model, ctx=cfg["train"]["ctx"])
-    model = build_model(config, seed=0)  # ağırlıklar hemen üzerine yazılıyor; init önemsiz
+    model_cfg = load_yaml(resolve(cfg["model"]))
+    config = build_config(model_cfg, tok_model, ctx=cfg["train"]["ctx"])
+    model = apply_quant(build_model(config, seed=0), model_cfg)  # ağırlıklar hemen üzerine yazılıyor; init önemsiz
     model.load_state_dict(st["model"])
     return save_hf(model, out_dir, tok_model)
