@@ -1,0 +1,45 @@
+## EĞİTİM İÇİN HİPERPARAMETRELER ##
+
+# İso-byte deneyi, TQ2_0 kolu. Adım 0'dan ternary QAT (BitLinear, G-12); sonra llama-quantize TQ2_0
+# (--output-tensor-type tq2_0, yoksa bütçe 18,45 MB'ye çıkar). act_bits model config'inde (K-14).
+# Bütün kollar aynı D'yi, global batch'i, LR programı adımlarını ve veri sırasını kullanır.
+# Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
+run_id: iso-tq2
+model: configs/models/tq2-64m.yaml
+seed: 1                   # init tohumu (anlamlılık için 3 tohum: 1, 2, 3)
+data_seed: 0              # veri sırası tohumu; tüm kollarda ve init tohumlarında aynı
+
+train:
+  tokens: 1_342_177_280   # D = 5120 adım x 262.144 token
+  batch_size: 8          # micro-batch (GPU'ya bir seferde giren pencere)
+  grad_accum: 64          # 8 x 64 = 512 dizi x 512 token = 262.144 token / adım
+  ctx: 512
+  loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
+  bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
+  lr: 1.5e-3              # tepe LR; float LR'nin ~2 katı (§2.1); P-01 taramasından sonra kesinleşecek (1e-3 / 1,5e-3 / 2,4e-3)
+  min_lr_ratio: 0.0       # WSD sonunda LR = 0
+  warmup_tokens: 67_108_864  # 256 adım
+  schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
+  wsd_decay_frac: 0.330078125  # = 1690 / 5120: düşüş 3430. adımda başlar
+  weight_decay: 0.1
+  wd_off_at_decay: true   # WSD düşüşü başlayınca (3430. adım) weight decay 0 (TQ2_0 programı, §2.1)
+  wd_embedding: false     # decay yalnız gövdenin 2B matrislerine; norm ve embedding hariç
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16             # BF16 autocast; FP32 master ağırlık ve Adam durumu
+  tf32: true
+  compile: true
+
+eval:
+  every_tokens: 67_108_864  # 256 adımda bir; 20 ölçüm
+  val_tokens: 2_097_152     # val.bin'in başından 4096 sabit pencere
+  batch_size: 8
+
+checkpoint:
+  every_tokens: 33_554_432  # latest.pt her 128 adımda
+  # kalıcı: 1280 (D/4), 2560 (D/2), 3430 (sabit faz sonu), 3840 (3D/4), 4608 (Q4_K dalı); son 5120 = final.pt
+  at_fracs: [0.25, 0.5, 0.669921875, 0.75, 0.9]
+
+log:
+  every_steps: 10
