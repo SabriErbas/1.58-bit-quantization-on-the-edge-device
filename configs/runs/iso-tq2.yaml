@@ -16,7 +16,7 @@ train:
   ctx: 512
   loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
   bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
-  lr: 1.5e-3              # tepe LR; float LR'nin ~2 katı (§2.1); P-01 taramasından sonra kesinleşecek (1e-3 / 1,5e-3 / 2,4e-3)
+  lr: 1.0e-3              # tepe LR; P-01 taraması (D-18): 6e-4 3,398 / 1e-3 3,377 / 1,5e-3 3,440 (512 adım son val)
   min_lr_ratio: 0.0       # WSD sonunda LR = 0
   warmup_tokens: 67_108_864  # 256 adım
   schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
@@ -37,7 +37,7 @@ eval:
   batch_size: 8
 
 checkpoint:
-  every_tokens: 33_554_432  # latest.pt her 128 adımda
+  every_tokens: 16_777_216  # latest.pt her 64 adımda (~13 dk; Ctrl+C kaybı en fazla bu kadar)
   # kalıcı: 1280 (D/4), 2560 (D/2), 3430 (sabit faz sonu), 3840 (3D/4), 4608 (Q4_K dalı); son 5120 = final.pt
   at_fracs: [0.25, 0.5, 0.669921875, 0.75, 0.9]
 
