@@ -37,7 +37,7 @@ eval:
   batch_size: 8
 
 checkpoint:
-  every_tokens: 33_554_432  # latest.pt her 128 adımda
+  every_tokens: 16_777_216  # latest.pt her 64 adımda (~12 dk; Ctrl+C kaybı en fazla bu kadar)
   at_fracs: []
 
 log:
