@@ -1,0 +1,13 @@
+{
+  "ppl": 30.95859249862917,
+  "nll_mean": 3.432650585757519,
+  "n_chunks": 500,
+  "n_scored": 127500,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/p01-tq2-lr1e-3/hf",
+  "split": "test",
+  "elapsed_s": 133.15,
+  "device": "cpu"
+}
