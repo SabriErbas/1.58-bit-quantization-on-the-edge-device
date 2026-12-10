@@ -1,0 +1,18 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
+# İso-byte deneyi, Q8_0 kolu (vocab 4096, bütçe ~16,6 MB; ayarlar belgesi §2.1, 9 Ara 2026).
+# Eğitim BF16; Q8_0'a eğitim sonunda PTQ ile çevrilir (llama-quantize).
+# N = 7 x (4 x 384^2 + 3 x 384 x 1216) + 4096 x 384 = 13.934.592 + 1.572.864 = 15.507.456
+# (bağlı embedding bir kez sayılır, norm'lar hariç).
+# GGUF Q8_0 (embedding dahil, 8,5 bit/param): tensörler ~16,50 MB; scripts/model_size.py ile kontrol.
+
+hidden_size: 384              # token vektörü boyutu (d_model); Q8_0 bloğu 32, 384 = 12 x 32
+intermediate_size: 1216       # SwiGLU iç genişliği (1216 = 38 x 32; d_ff / d_model ≈ 3,17)
+num_hidden_layers: 7          # Transformer blok sayısı
+num_attention_heads: 6        # başlık boyutu 64 (384 / 6)
+tie_word_embeddings: true     # giriş ve çıkış embedding'i aynı matris (dosya bütçesine bir kez girer)
+dim_multiple: 32              # Q8_0 blok boyu
+init_std: 0.02                # N(0; 0,02)
+scaled_residual_init: true    # o_proj ve down_proj: 0,02 / sqrt(2 x 7) (GPT-2)
+rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı
+rope_theta: 10000.0           # RoPE (token konumu) frekans tabanı
