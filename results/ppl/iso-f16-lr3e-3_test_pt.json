@@ -1,0 +1,13 @@
+{
+  "ppl": 16.83163189229233,
+  "nll_mean": 2.823259966799305,
+  "n_chunks": 5620,
+  "n_scored": 1433100,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/home/bertan/1.58-bit-quantization-on-the-edge-device/runs/iso-f16-lr3e-3/hf",
+  "split": "test",
+  "elapsed_s": 24.88,
+  "device": "cuda"
+}
