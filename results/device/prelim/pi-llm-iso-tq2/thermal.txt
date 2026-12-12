@@ -1,0 +1,17 @@
+### ÖLÇÜM ÖNCESİ (2026-12-12 14:35:13 +03)
+$ vcgencmd measure_temp
+Can't open device file: /dev/vcio_gencmd
+$ vcgencmd get_throttled
+Can't open device file: /dev/vcio_gencmd
+$ cat /sys/class/thermal/thermal_zone0/temp   # mili-°C
+42932
+(get_throttled sysfs dosyası yok)
+
+### ÖLÇÜM SONRASI (2026-12-12 14:36:58 +03)
+$ vcgencmd measure_temp
+Can't open device file: /dev/vcio_gencmd
+$ vcgencmd get_throttled
+Can't open device file: /dev/vcio_gencmd
+$ cat /sys/class/thermal/thermal_zone0/temp   # mili-°C
+53692
+(get_throttled sysfs dosyası yok; /dev/vcio_gencmd yalnızca root erişimli, izinler değiştirilmedi)

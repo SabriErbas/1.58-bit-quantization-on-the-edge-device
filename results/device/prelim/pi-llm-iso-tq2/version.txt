@@ -1,0 +1,11 @@
+$ /home/dietpi/llama.cpp-b12004/build/bin/llama-cli --version
+version: 0.8.0-dev (build 12004, commit 3c809f4)
+built with GNU 14.2.0 for Linux aarch64
+
+$ uname -m
+aarch64
+
+$ free -m
+               total        used        free      shared  buff/cache   available
+Mem:             954         246         266           4         462         708
+Swap:           2047           0        2047

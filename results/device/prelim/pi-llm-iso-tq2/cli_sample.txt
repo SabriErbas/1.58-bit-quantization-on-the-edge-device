@@ -1,0 +1,41 @@
+$ llama-cli -m ~/models/iso-tq2-tq2_0.gguf -p $'Question: How can I improve my sleep?\nAnswer:' -n 60 --seed 1 --temp 0.7 -t 4 -st --simple-io
+# Not: build 12004 içinde llama-completion yok ve llama-cli -no-cnv desteklemiyor; -st (single-turn) + --simple-io kullanıldı. İstem sohbet şablonuyla sarılır.
+
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b12004-3c809f4
+model      : /home/dietpi/models/iso-tq2-tq2_0.gguf
+ftype      : TQ2_0 - 2.06 bpw ternary
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Question: How can I improve my sleep?
+Answer:
+In general, anxiety is defined as feelings of anxiety, depression, and arousal. In particular, arousal is defined as feelings of guilt, anxiety, or anxiety.
+Symptoms of ADHD
+- Obsess
+
+[ Prompt: 137.1 t/s | Generation: 65.9 t/s ]
+
+
+Exiting...
+
+# çıkış kodu: 0
