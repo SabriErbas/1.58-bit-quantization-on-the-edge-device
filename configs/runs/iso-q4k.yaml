@@ -1,8 +1,15 @@
 ## EĞİTİM İÇİN HİPERPARAMETRELER ##
 
-# İso-byte deneyi, Q4_K kolu (G-13). iso-q4'ün 4608. adım (0,90) kaydından dallanır,
-# son 512 adımı Q4_K QAT ile eğitir. Program (LR, WSD, veri sırası) iso-q4 ile aynı: kaldığı yerden sürer.
-# Dışa aktarma: export_gguf.py runs/iso-q4k --format q4_k
+# İso-byte deneyi, Q4_K kolu (G-13). Q4_0 koşusunun 4608. adım (0,90) kaydından dallanır,
+# son 512 adımı Q4_K QAT ile eğitir. Program (LR, WSD, veri sırası) kaynakla aynı: kaldığı yerden sürer.
+# Kurallar (Bertan, 12 Ara 2026): doğrusal katmanlar + bağlı embedding/lm_head Q4_K (STE),
+# aktivasyon kuantizasyonu yok (D-17), norm'lar FP32.
+#
+# Bu dosya şablondur: Colab akışı (src/bitirme/pipeline.py, qat_cfg) run_id'yi iso-q4k-lr<X>,
+# lr'yi kaynağın (P-02 kazananı) LR'si ve init_from'u kaynağın ckpt_0.90.pt yolu yapar.
+# check_branch kaynakla LR, program, tohum ve mimari farkını reddeder.
+# Elle koşturmak için: init_from ve lr kaynak koşuya göre düzeltilmeli.
+# Dışa aktarma: export_gguf.py runs/<run_id> --format q4_k
 
 # Bütün kollar aynı D'yi, global batch'i, LR programı adımlarını ve veri sırasını kullanır.
 # Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
@@ -14,12 +21,12 @@ data_seed: 0              # veri sırası tohumu; tüm kollarda ve init tohumlar
 train:
   init_from: runs/iso-q4/ckpt_0.90.pt   # dallanma kaynağı (train.py: latest.pt yoksa buradan başlar)
   tokens: 1_342_177_280   # D = 5120 adım x 262.144 token
-  batch_size: 16          # micro-batch (GPU'ya bir seferde giren pencere)
+  batch_size: 16          # micro-batch (RTX 3050); Colab'da --micro-batch ile değişir, global batch aynı
   grad_accum: 32          # 16 x 32 = 512 dizi x 512 token = 262.144 token / adım
   ctx: 512
   loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
   bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
-  lr: 8.5e-4              # tepe LR; Kaplan formülü: 0,003239 - 0,0001395 ln(27.262.976) = 8,5e-4 (§2.1)
+  lr: 8.5e-4              # tepe LR; kaynakla aynı olmalı (akış kaynağın LR'sini yazar)
   min_lr_ratio: 0.0       # WSD sonunda LR = 0
   warmup_tokens: 67_108_864  # 256 adım
   schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
@@ -34,13 +41,15 @@ train:
   compile: true
 
 eval:
-  every_tokens: 67_108_864  # 256 adımda bir; 20 ölçüm
+  # Dalda 64 adımda bir (4608 dal başı + 4672 ... 5120 = 9 ölçüm). Öteki kollarla ortak
+  # noktalar (4864, 5120) korunur; val gradyansız ve RNG tüketmez, eğitimi değiştirmez.
+  every_tokens: 16_777_216
   val_tokens: 2_097_152     # val.bin'in başından 4096 sabit pencere
   batch_size: 16
 
 checkpoint:
   every_tokens: 33_554_432  # latest.pt her 128 adımda
-  # kalıcı: 1280 (D/4), 2560 (D/2), 3430 (sabit faz sonu), 3840 (3D/4), 4608 (Q4_K dalı); son 5120 = final.pt
+  # kaynakla aynı liste; dal 4608'den başladığı için yalnız son 5120 = final.pt yazılır
   at_fracs: [0.25, 0.5, 0.669921875, 0.75, 0.9]
 
 log:

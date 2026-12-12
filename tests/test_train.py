@@ -179,6 +179,11 @@ def test_branch_from_checkpoint(tmp_path):
     recs = [json.loads(line) for line in (tmp_path / "b.jsonl").read_text().splitlines()]
     assert recs[0]["type"] == "meta" and recs[0]["init_from"]["step"] == 4
     assert recs[1]["type"] == "branch" and recs[1]["src_run_id"] == "test"
+    # dal başı val: ilk adımdan önce; aynı model ayarında kaynağın 4. adımdaki val'ine eşit
+    assert recs[2]["type"] == "val" and recs[2]["step"] == 4 and recs[2]["branch_start"]
+    src_val4 = dict(losses(tmp_path / "a.jsonl", "val", "val_loss"))[4]
+    assert math.isclose(recs[2]["val_loss"], src_val4, rel_tol=0, abs_tol=1e-6)
+    assert [r for r in recs if r["type"] == "val"][1]["step"] == 8  # sonra normal val'ler
 
     # 2) Q4_K QAT ile dallanma çalışıyor (model ayarı yalnız quant alanında farklı)
     q = tmp_path / "model_q4k.yaml"

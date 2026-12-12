@@ -19,6 +19,8 @@ Dallanma (G-13): train.init_from başka bir koşunun kontrol noktasını göster
 veri yükleyici, RNG ve adım oradan alınır; eğitim aynı LR programıyla o adımdan
 devam eder. Model ayarı farklı olabilir (ör. quant: q4k), ama mimari ve eğitim
 programı aynı olmalı (check_branch). Sonraki kesintilerde normal devam (latest.pt) kullanılır.
+Dallanmanın ilk başlatılışında, ilk adımdan önce bir val kaydı yazılır ("branch_start": true):
+QAT dalında bu, eğitimsiz kuantize modelin kaybıdır (kaynağın aynı adımdaki val'iyle karşılaştırılır).
 Devam ettirilen koşu kesintisiz koşuyla aynı batch'leri görür ve aynı eğriyi verir
 (tests/test_train.py).
 
@@ -351,6 +353,14 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
     print(describe(model))
     print(f"{plan['total']} adım x {plan['tok_per_step']} token; başlangıç adımı {step}"
           + (f" (dallanma: {branched['from']})" if branched else ""))
+
+    if branched:
+        # Dal başı val: ilk adımdan önce, kaynağın bu adımdaki val'iyle aynı pencerelerde.
+        # QAT dalında bu, eğitimsiz kuantize (PTQ'ya denk) kayıptır. val_loss gradyansız ve RNG
+        # tüketmez; eğitim değişmez. Yalnız dallanmanın ilk başlatılışında yazılır (devamda değil).
+        vl = val_loss(fwd, val_windows, cfg["eval"]["batch_size"], device, amp)
+        log({"type": "val", "step": step, "tokens": loader.tokens_seen, "val_loss": vl, "branch_start": True})
+        print(f"dal başı (adım {step}, eğitimsiz): val {vl:.4f}", flush=True)
 
     if device.startswith("cuda"):
         torch.cuda.reset_peak_memory_stats(device)

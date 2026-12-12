@@ -68,12 +68,13 @@ python scripts/export_gguf.py runs/fp-ref                     # -> runs/fp-ref/f
 python scripts/eval_ppl.py runs/fp-ref/hf                     # PyTorch perplexity
 python scripts/llama_ppl.py runs/fp-ref/fp-ref-f16.gguf \
     --compare results/ppl/fp-ref_test_pt.json                 # llama.cpp perplexity + fark
+python scripts/pipeline.py q4 --root ~/kol-q4 --dry-run       # bir kolun bütün akışı (Colab defteriyle aynı)
 python -m pytest tests                                        # birim testleri
 ```
 
 | Yer | Git'e girer mi | İçerik |
 |---|---|---|
-| `src/bitirme/` | **evet** | `model.py` (Llama kurma, HF kaydı), `data.py` (veri yükleyici), `train.py` (eğitim döngüsü), `eval.py` (perplexity, val loss) |
+| `src/bitirme/` | **evet** | `model.py` (Llama kurma, HF kaydı), `data.py` (veri yükleyici), `train.py` (eğitim döngüsü), `eval.py` (perplexity, val loss), `quant.py` (ternary ve Q4_K QAT), `pipeline.py` (tarama → tam eğitim → QAT → PPL akışı; Colab defteri bunu çağırır) |
 | `configs/models/`, `configs/runs/` | **evet** | model boyutları ve koşu ayarları (bütün sayılar token cinsinden) |
 | `results/logs/<run_id>.jsonl` | **evet** | eğitim logu (adım, token, loss, val loss, LR, süre, bellek) |
 | `results/ppl/*.json` | **evet** | perplexity sonuçları |
@@ -91,50 +92,45 @@ python -m pytest tests                                        # birim testleri
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SabriErbas/1.58-bit-quantization-on-the-edge-device/blob/main/colab_train.ipynb)
 
-1. **Tek seferlik veri yükleme:** Yerel `data/fineweb/tokens/` klasöründeki 3 dosyayı
-   (`train.bin`, `val.bin`, `test.bin`, toplam ~2,7 GB) Google Drive'da `MyDrive/bitirme/tokens/`
-   altına yükleyin (`data/raw` ve `splits` gerekmez).
-2. **Defteri açıp çalıştırın:** [`colab_train.ipynb`](colab_train.ipynb) defterinde
-   **L4** veya **A100** GPU seçin (`bf16` desteği için; tek GPU sabitlemek için `REQUIRE_GPU`
-   doldurulabilir). İlk üç hücre Drive'ı bağlar, repoyu `/content/repo`'ya çeker ve token
-   dosyalarını SHA-256 doğrulamasıyla yerel SSD'ye kopyalar.
-3. **Micro-batch'i GPU'ya göre ayarlayın (`MICRO_BATCH` / `--micro-batch`):** Config'lerdeki
-   `batch_size`/`grad_accum` değerleri çoğunlukla yerel RTX 3050 Laptop (4 GB) için seçildi
-   (Q4 16×32, F16 32×16, TQ2 8×64); `iso-q8.yaml` Colab L4 için 128×4. Config'i değiştirip
-   pushlamak gerekmez: 1. hücredeki `MICRO_BATCH` alanına GPU belleğine uygun bir değer yazılır
-   (ör. L4'te 128; 0 = config'teki değer). Hücreler bunu `scripts/train.py --micro-batch N`
-   olarak iletir; yerelde de aynı seçenek kullanılır
-   (`python scripts/train.py configs/runs/iso-q8.yaml --micro-batch 16`). Global batch hep 512
-   pencere × 512 token = 262.144 token/adım kalır; `grad_accum` = 512 / N olur, `eval.batch_size`
-   N'ye eşitlenir. N 512'yi tam bölmeli; seçenek yalnız `loader: epoch` config'lerinde çalışır.
-   Eğitim matematiği değişmez: `EpochWindowLoader` her adımda aynı pencereleri verir, kayıp
-   adımın bütün pencerelerinin ortalamasıdır (pencereler eşit uzunlukta, dolgu yok), aktivasyon
-   ölçekleri token başına, ağırlık ölçekleri ağırlıktan hesaplanır; modelde dropout ya da
-   batch'e bağlı katman yoktur. Fark yalnız float toplama sırasıdır (`tests/test_train.py`).
-   Koşu başlayınca logun ilk `train` kayıtlarındaki `max_mem_gb` kartın belleğiyle
-   karşılaştırılır; çok altındaysa kartın belleğinin çoğu kullanılmıyordur.
-   - *Neden:* 12 Aralık 2026'da P-01 Q8 taramasının 5 koşusu (512'şer adım) L4'te (22,5 GB)
-     3050 değerleriyle (16×32) koştu. Tepe bellek 1,56 GB, hız ~167 bin token/sn, koşu başına
-     ~13 dk oldu. Ardından `iso-q8.yaml` 128×4'e alındı (tahmini tepe ~11 GB). Büyük
-     micro-batch'in L4'te ne kadar hız kazandırdığı henüz ölçülmedi.
-   - *Koşu ortasında değişebilir:* Micro-batch donanım ayarıdır. L4'te 128×4 ile başlayan bir
-     koşu yerelde `--micro-batch 16` ile sürdürülebilir. Devam (`latest.pt`), `init_from`
-     dallanması (`check_branch`) ve **4B**/**5.** hücrelerin kontrolü `batch_size`/`grad_accum`
-     değerlerini tek tek değil, çarpımlarını (global batch) karşılaştırır. Kullanılan değer
-     logun `meta` kaydındaki `cfg`'ye ve her `resume` kaydına (`batch_size`, `grad_accum`,
-     `eval_batch_size`) yazılır.
-   - *Hızlandırmalar (matematik aynı):* Model ve kayıp (FP32 çapraz entropi) birlikte derlenir,
-     eğitimde KV-cache kapalıdır (`use_cache=False`; logitler birebir aynı), kayıp GPU'da
-     toplanır ve `.item()` yalnız log adımlarında çağrılır.
-4. **Q8 LR taraması ve tam eğitim:** **4A** hücresi repodaki `configs/runs/p01-q8-lr*.yaml`
-   koşularını sırayla çalıştırıp tamamlananları son `val_loss`'a göre karşılaştırır. Kazanan
-   LR belirlendikten sonra `configs/runs/iso-q8.yaml` içindeki `lr` güncellenip commit/push
-   edilir ve **4B** hücresiyle tam eğitim başlatılır. Diğer tekil koşular için **5.** hücre
-   kullanılır.
-5. **Kesintiden devam ve sonuçlar:** Kontrol noktaları (`runs/<run_id>/`) ve loglar
-   (`logs/<run_id>.jsonl`) doğrudan Google Drive'a yazılır. Oturum koparsa ilgili hücreyi
-   (**4A**, **4B** veya **5**) tekrar çalıştırmak `latest.pt`'den (`train`/`eval` blokları
-   doğrulanarak) kaldığı yerden devam eder; bitmiş koşular otomatik atlanır. Eğitim bitince
-   loglar `results/logs/` altına kopyalanıp commit'lenir, `hf/` klasörü yerele alınıp
-   `export_gguf.py` ve `llama_ppl.py` çalıştırılır. *(Not: `init_from` kullanan dallanma
-   config'leri için kaynak kontrol noktasının `/content/repo/runs/...` altına bağlanması gerekir.)*
+[`colab_train.ipynb`](colab_train.ipynb) ince bir defterdir: kodu bu repodan çeker, akışın bütün
+kararları [`src/bitirme/pipeline.py`](src/bitirme/pipeline.py)'dedir. Bu yüzden akıştaki bir
+değişiklik **main'e pushlanmadan** Colab'a yansımaz. 1. hücrede bir **kol** (`f16`/`q8`/`q4`/`tq2`)
+seçilip *Runtime → Run all* denir:
+
+1. **LR taraması:** tam koşunun %10'u (512 adım, warmup 26, aynı WSD oranları, 64 adımda bir val);
+   ayar şablondan türetilir (`configs/runs/iso-<kol>.yaml`) ve repodaki `p01-*`/`p02-*` dosyalarıyla
+   birebir aynıdır (`tests/test_pipeline.py`). Yalnız tohum 1'de koşar; tohum 2+ onun sonucunu kullanır.
+2. **Uç kontrolü:** yalnız biten koşular sıralanır, en düşük son val kazanır. Kazanan ızgaranın
+   ucundaysa akış durur ve eklenecek LR'yi önerir (×1/1,6 ya da ×1,6, ör. 5e-4 → 3e-4). Önerilen
+   değer `EK_LR`'ye yazılıp hücreler yeniden çalıştırılır; biten koşular atlanır.
+3. **Tam eğitim:** kazanan iki yandan sarılıysa o LR ile 5120 adım: `iso-<kol>-lr<X>` (tohum 2+:
+   `-s<n>`). Eski adla bitmiş ve LR'si aynı koşu (ör. `iso-q8`) tanınır, yeniden eğitilmez.
+4. **Q4_K QAT dalı (q4):** tam koşunun `ckpt_0.90.pt` kaydından (4608. adım) son 512 adım,
+   `iso-q4k-lr<X>`. Doğrusal katmanlar ve bağlı embedding/lm_head Q4_K (STE), aktivasyon
+   kuantizasyonu yok, LR ve program kaynaktan (`check_branch`). Logda ilk adımdan önce bir
+   `branch_start` val kaydı olur (eğitimsiz Q4_K kaybı); dalda val 64 adımda bir.
+5. **PyTorch test perplexity:** `ppl/<run_id>_test_pt.json`.
+
+- **Drive düzeni** (`DRIVE_ROOT`, varsayılan `MyDrive/bitirme`): `runs/` (kontrol noktaları, `hf/`),
+  `logs/`, `configs/` (akışın ürettiği koşu ayarları; tam ayar ve git commit logun `meta` kaydında da
+  var), `ppl/`, `paket/` (6. hücrenin zip'i: log + ppl + config, isteğe bağlı `hf/`). Paket yerelde
+  `results/` ve `configs/runs/` altına dağıtılıp commitlenir.
+- **Token dosyaları** (`train.bin`, `val.bin`, `test.bin`, ~2,7 GB) paylaşılan bir Drive klasör
+  linkinden (3. hücrenin form alanı ya da Colab Secrets'ta `TOKENS_FOLDER_URL`; repo herkese açık
+  olduğu için link deftere yazılmaz) ya da `MyDrive/bitirme/tokens/`'tan gelir; SHA-256'ları
+  `manifests/data-fineweb.json` ile doğrulanır.
+- **Kesinti:** hiçbir şey silinmez, *Run all* yeter: biten koşular (logda `end` kaydı) atlanır,
+  yarım kalan `latest.pt`'den sürer. Akış, var olan bir koşunun Drive'daki ayarı şablondan farklı
+  çıkarsa (micro-batch hariç) durur.
+- **Micro-batch** donanım ayarıdır ve GPU'ya göre seçilir (L4: f16/q8/q4 128, tq2 64; A100/H100 iki
+  katı; başka GPU'da config değeri; `MICRO_BATCH` ile elle). Bellek yetmezse yarıya inip kaldığı
+  yerden sürer. Global batch hep 512 pencere × 512 token = 262.144 token/adım; `EpochWindowLoader`
+  her adımda aynı pencereleri verir, kayıp adımın bütün pencerelerinin ortalamasıdır, modelde
+  dropout ya da batch'e bağlı katman yoktur. Fark yalnız float toplama sırasıdır (`tests/test_train.py`).
+  Devam ve `init_from` kontrolleri micro-batch'i değil global batch'i karşılaştırır.
+  - *Neden:* 12 Aralık 2026'da P-01 Q8 taraması L4'te (22,5 GB) 3050 değerleriyle (16×32) koştu,
+    tepe bellek 1,56 GB oldu. `iso-q8` 128×4 ile ~8 GB kullandı, 121 dakikada bitti.
+- **Hızlandırmalar (matematik aynı):** model ve kayıp (FP32 çapraz entropi) birlikte derlenir,
+  eğitimde KV-cache kapalıdır, kayıp GPU'da toplanır ve `.item()` yalnız log adımlarında çağrılır.
+- **Önce bakmak:** `KURU_KOSU` işaretliyse hiçbir şey eğitilmez, yalnız ne yapılacağı yazılır.
+  Yerelde aynı akış: `python scripts/pipeline.py q4 --root <klasör> [--dry-run | --summary]`.
