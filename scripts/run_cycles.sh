@@ -4,6 +4,7 @@
 # Kullanım (depo kökünden, tmux içinde):
 #   bash scripts/run_cycles.sh configs/runs/iso-tq2.yaml            # varsayılan: 576 adım, 20 dk mola
 #   bash scripts/run_cycles.sh configs/runs/iso-tq2.yaml 576 1200   # adım sayısı, mola (saniye)
+#   MICRO_BATCH=16 bash scripts/run_cycles.sh configs/runs/iso-q8.yaml  # train.py --micro-batch 16 (global batch aynı)
 #
 # Laptop uykuya geçmesin diye systemd-inhibit ile sarmalayarak çalıştırmak önerilir:
 #   systemd-inhibit --what=sleep:idle:handle-lid-switch --why="egitim" bash scripts/run_cycles.sh configs/runs/iso-tq2.yaml
@@ -23,6 +24,8 @@ CFG="${1:?config yolu ver: configs/runs/<koşu>.yaml}"
 CYCLE="${2:-576}"
 MOLA="${3:-1200}"
 PY=".venv/bin/python"
+EXTRA=()  # MICRO_BATCH verilirse train.py --micro-batch ile iletilir (donanım ayarı; matematik aynı)
+[ -n "${MICRO_BATCH:-}" ] && EXTRA=(--micro-batch "$MICRO_BATCH")
 
 RUN_ID=$(grep -m1 '^run_id:' "$CFG" | awk '{print $2}')
 LOG_JSONL="results/logs/${RUN_ID}.jsonl"
@@ -59,7 +62,7 @@ finished() {  # eğitim bitti mi: logda "end" kaydı ve final.pt var
 
 gpu() { nvidia-smi --query-gpu=temperature.gpu,power.draw,memory.used --format=csv,noheader 2>/dev/null || echo "nvidia-smi yok"; }
 
-say "BAŞLANGIÇ: $RUN_ID, toplam $TOTAL adım, parça $CYCLE adım, mola $MOLA sn"
+say "BAŞLANGIÇ: $RUN_ID, toplam $TOTAL adım, parça $CYCLE adım, mola $MOLA sn${MICRO_BATCH:+, micro-batch $MICRO_BATCH}"
 FAILS=0
 while true; do
   if finished; then say "BİTTİ: $RUN_ID $TOTAL adımı tamamladı"; break; fi
@@ -67,10 +70,10 @@ while true; do
   TARGET=$(( (STEP / CYCLE + 1) * CYCLE ))
   if [ "$TARGET" -ge "$TOTAL" ]; then
     say "son parça: adım $STEP -> $TOTAL (sonuna kadar) | GPU: $(gpu)"
-    "$PY" scripts/train.py "$CFG"
+    "$PY" scripts/train.py "$CFG" "${EXTRA[@]}"
   else
     say "parça: adım $STEP -> $TARGET | GPU: $(gpu)"
-    "$PY" scripts/train.py "$CFG" --stop-after-steps "$TARGET"
+    "$PY" scripts/train.py "$CFG" --stop-after-steps "$TARGET" "${EXTRA[@]}"
   fi
   RC=$?
   if [ "$RC" -ne 0 ]; then

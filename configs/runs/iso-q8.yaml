@@ -15,6 +15,8 @@ train:
   # pencereleri verir; kayıp micro-batch ortalaması / grad_accum = 512 pencerenin ortalaması
   # (pencereler eşit uzunlukta, dolgu yok); Q8 kolunda batch'e bağlı katman yok.
   # Fark yalnız float toplama sırası (kollar arasında zaten var: F16 32 x 16, TQ2 8 x 64).
+  # RTX 3050'de yaml'ı değiştirmeden: python scripts/train.py configs/runs/iso-q8.yaml --micro-batch 16
+  # (koşu ortasında da olur: devam kontrolü micro-batch'i değil global batch'i karşılaştırır).
   batch_size: 128         # micro-batch (GPU'ya bir seferde giren pencere); tahmini tepe bellek ~11 GB
   grad_accum: 4           # 128 x 4 = 512 dizi x 512 token = 262.144 token / adım
   ctx: 512

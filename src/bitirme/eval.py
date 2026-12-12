@@ -96,7 +96,7 @@ def val_loss(model, windows: torch.Tensor, batch_size: int, device: str, autocas
         w = windows[i:i + batch_size].to(device)
         with torch.autocast(device_type=device.split(":")[0], dtype=autocast_dtype,
                             enabled=autocast_dtype is not None):
-            logits = model(input_ids=w[:, :-1]).logits
+            logits = model(input_ids=w[:, :-1], use_cache=False).logits  # KV-cache gereksiz; logitler aynı
         loss = F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), w[:, 1:].reshape(-1), reduction="sum")
         total += loss.item()
         count += w[:, 1:].numel()

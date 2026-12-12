@@ -21,10 +21,17 @@ devam eder. Model ayarı farklı olabilir (ör. quant: q4k), ama mimari ve eğit
 programı aynı olmalı (check_branch). Sonraki kesintilerde normal devam (latest.pt) kullanılır.
 Devam ettirilen koşu kesintisiz koşuyla aynı batch'leri görür ve aynı eğriyi verir
 (tests/test_train.py).
+
+Micro-batch donanım ayarıdır (with_micro_batch, scripts/train.py --micro-batch): global
+batch (batch_size x grad_accum) aynı kaldıkça loader: epoch ile her adım aynı pencereleri
+görür ve kayıp aynıdır; fark yalnız float toplama sırasıdır. Bu yüzden devam ve dallanma
+kontrolleri micro-batch'i değil global batch'i karşılaştırır: L4'te 128 x 4 ile başlayan
+koşu RTX 3050'de 16 x 32 ile sürdürülebilir.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -71,6 +78,35 @@ def plan_steps(cfg: dict) -> dict:
         "frac_steps": fracs,
         "log_every": cfg.get("log", {}).get("every_steps", 10),
     }
+
+
+def global_batch(tr: dict) -> int:
+    """Adım başına pencere sayısı (batch_size x grad_accum)."""
+    return int(tr["batch_size"]) * int(tr["grad_accum"])
+
+
+def with_micro_batch(cfg: dict, micro_batch: int | None) -> dict:
+    """Micro-batch'i GPU belleğine göre değiştirir; global batch ve eğitim matematiği aynı kalır.
+
+    grad_accum = global batch / micro_batch olur; eval.batch_size da micro_batch'e eşitlenir
+    (val kaybı toplam / token sayısı, batch boyutundan bağımsız). Yalnız loader: epoch ile:
+    o yükleyici sırayı pencere cinsinden tutar, her adım aynı pencereleri verir. Rastgele
+    yükleyici (TokenWindowLoader) pencereleri micro-batch başına çeker; orada veri değişirdi.
+    Kayıp micro-batch ortalaması / grad_accum = adımın bütün pencerelerinin ortalaması
+    (pencereler eşit uzunlukta, dolgu yok). Değişen yalnız float toplama sırası.
+    """
+    if not micro_batch:
+        return cfg
+    tr = cfg["train"]
+    if tr.get("loader", "random") != "epoch":
+        raise ValueError("micro-batch yalnız loader: epoch ile değiştirilebilir (rastgele yükleyicide veri değişir)")
+    gb = global_batch(tr)
+    if micro_batch < 1 or gb % micro_batch:
+        raise ValueError(f"micro-batch {micro_batch}, global batch {gb}'i tam bölmeli")
+    cfg = copy.deepcopy(cfg)
+    cfg["train"]["batch_size"], cfg["train"]["grad_accum"] = micro_batch, gb // micro_batch
+    cfg["eval"]["batch_size"] = micro_batch
+    return cfg
 
 
 def lr_at(step: int, plan: dict, tr: dict) -> float:
@@ -162,17 +198,28 @@ def save_checkpoint(path: Path, model, opt, step: int, loader: TokenWindowLoader
     os.replace(tmp, path)
 
 
-# Dallanmada kaynak koşuyla aynı olması gereken eğitim ayarları (G-13).
-BRANCH_KEYS = ("tokens", "batch_size", "grad_accum", "ctx", "loader", "bos_first", "lr", "min_lr_ratio",
+# Dallanmada kaynak koşuyla aynı olması gereken eğitim ayarları (G-13). batch_size ve
+# grad_accum tek tek değil, çarpımları (global batch) karşılaştırılır: micro-batch donanım ayarı.
+BRANCH_KEYS = ("tokens", "ctx", "loader", "bos_first", "lr", "min_lr_ratio",
                "warmup_tokens", "schedule", "wsd_decay_frac", "weight_decay", "wd_off_at_decay",
                "wd_embedding", "beta1", "beta2", "grad_clip")
 MODEL_QUANT_KEYS = ("quant", "act_bits", "quant_embedding")
+
+
+def check_global_batch(src_tr: dict, tr: dict, what: str) -> None:
+    """Kontrol noktasının global batch'i ve ctx'i şimdiki ayarla aynı mı; değilse hata.
+    Micro-batch farklı olabilir (loader: epoch); rastgele yükleyici kendi batch_size'ını denetler."""
+    if global_batch(src_tr) != global_batch(tr) or src_tr.get("ctx") != tr.get("ctx"):
+        raise ValueError(f"{what}: global batch x ctx farklı: kontrol noktası {global_batch(src_tr)} x "
+                         f"{src_tr.get('ctx')}, şimdiki {global_batch(tr)} x {tr.get('ctx')}")
 
 
 def check_branch(src_cfg: dict, cfg: dict) -> None:
     """Dallanılan koşu ile yeni koşunun programı ve mimarisi aynı mı; değilse hata."""
     diffs = []
     a, b = src_cfg.get("train", {}), cfg["train"]
+    if global_batch(a) != global_batch(b):
+        diffs.append(f"global batch (batch_size x grad_accum): {global_batch(a)} != {global_batch(b)}")
     for k in BRANCH_KEYS:
         if a.get(k) != b.get(k):
             diffs.append(f"train.{k}: {a.get(k)!r} != {b.get(k)!r}")
@@ -243,7 +290,18 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
     val_windows = fixed_val_windows(load_tokens(val_bin), cfg["eval"]["val_tokens"], tr["ctx"])
     if bos_id is not None:
         val_windows[:, 0] = bos_id  # eğitimle aynı biçim: pencere BOS ile başlar
-    fwd = torch.compile(model) if tr.get("compile") else model
+    dev_type = device.split(":")[0]
+
+    def micro_loss(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        """Bir micro-batch'in ortalama kaybı: BF16 autocast ileri geçiş, FP32 çapraz entropi.
+        Model ve kayıp birlikte derlenir; logitlerin FP32 kopyası ayrı kernellerle belleğe
+        yazılıp okunmaz. use_cache=False: eğitimde KV-cache gereksiz, logitler birebir aynı."""
+        with torch.autocast(device_type=dev_type, dtype=amp, enabled=amp is not None):
+            logits = model(input_ids=x, use_cache=False).logits
+        return F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), y.reshape(-1))
+
+    step_loss = torch.compile(micro_loss) if tr.get("compile") else micro_loss
+    fwd = torch.compile(model) if tr.get("compile") else model  # val kaybı için
 
     out_dir.mkdir(parents=True, exist_ok=True)
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -262,6 +320,8 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
             check_branch(st["run_cfg"], cfg)
             branched = {"from": str(tr["init_from"]), "src_run_id": st["run_cfg"].get("run_id"),
                         "step": st["step"]}
+        else:                              # devam: micro-batch değişebilir, global batch değişemez
+            check_global_batch(st["run_cfg"]["train"], tr, f"{ckpt} ile devam")
         model.load_state_dict(st["model"])
         opt.load_state_dict(st["optimizer"])
         loader.load_state_dict(st["loader"])
@@ -285,7 +345,9 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
         if branched:
             log({"type": "branch", "step": step, "tokens": loader.tokens_seen, **branched})
     else:
-        log({"type": "resume", "step": step, "tokens": loader.tokens_seen, **device_info(device)})
+        log({"type": "resume", "step": step, "tokens": loader.tokens_seen, **device_info(device),
+             "batch_size": tr["batch_size"], "grad_accum": tr["grad_accum"],
+             "eval_batch_size": cfg["eval"]["batch_size"]})
     print(describe(model))
     print(f"{plan['total']} adım x {plan['tok_per_step']} token; başlangıç adımı {step}"
           + (f" (dallanma: {branched['from']})" if branched else ""))
@@ -300,24 +362,25 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
             g["lr"] = lr
         opt.param_groups[0]["weight_decay"] = wd_at(step, plan, tr)  # grup 0 = decay alan matrisler
 
-        loss_sum = 0.0
+        # Kayıp GPU'da toplanır; .item() (CPU'nun GPU'yu beklemesi) yalnız log/eval adımlarında.
+        # float64 toplam, eski Python float toplamıyla (loss.item() değerlerinin toplamı) aynı.
+        loss_sum = torch.zeros((), dtype=torch.float64, device=device)
         for _ in range(tr["grad_accum"]):
             x, y = loader.next_batch()
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
-            with torch.autocast(device_type=device.split(":")[0], dtype=amp, enabled=amp is not None):
-                logits = fwd(input_ids=x).logits
-            loss = F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), y.reshape(-1)) / tr["grad_accum"]
+            loss = step_loss(x, y) / tr["grad_accum"]
             loss.backward()
-            loss_sum += loss.item()
-        grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), float(tr["grad_clip"])).item()
+            loss_sum += loss.detach()
+        grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), float(tr["grad_clip"]))
         opt.step()
         opt.zero_grad(set_to_none=True)
         step += 1
 
         if step % plan["log_every"] == 0 or step == plan["total"]:
+            loss_val, grad_norm_val = loss_sum.item(), grad_norm.item()  # önce eşitle, sonra süreyi ölç
             dt = time.time() - t0
-            rec = {"type": "train", "step": step, "tokens": loader.tokens_seen, "loss": loss_sum, "lr": lr,
-                   "grad_norm": grad_norm, "elapsed_s": round(dt, 2),
+            rec = {"type": "train", "step": step, "tokens": loader.tokens_seen, "loss": loss_val, "lr": lr,
+                   "grad_norm": grad_norm_val, "elapsed_s": round(dt, 2),
                    "tok_per_s": round((loader.tokens_seen - tok0) / max(dt, 1e-9))}
             if device.startswith("cuda"):
                 rec["max_mem_gb"] = round(torch.cuda.max_memory_allocated(device) / 2**30, 3)
@@ -326,7 +389,7 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
             vl = val_loss(fwd, val_windows, cfg["eval"]["batch_size"], device, amp)
             log({"type": "val", "step": step, "tokens": loader.tokens_seen, "val_loss": vl})
             print(f"adım {step}/{plan['total']}  token {loader.tokens_seen / 1e6:.1f}M  "
-                  f"loss {loss_sum:.4f}  val {vl:.4f}  lr {lr:.2e}", flush=True)
+                  f"loss {loss_sum.item():.4f}  val {vl:.4f}  lr {lr:.2e}", flush=True)
 
         if step in plan["frac_steps"]:
             save_checkpoint(out_dir / f"ckpt_{plan['frac_steps'][step]:.2f}.pt", model, opt, step, loader, cfg)

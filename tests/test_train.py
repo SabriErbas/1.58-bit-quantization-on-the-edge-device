@@ -13,7 +13,8 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bitirme.config import load_yaml  # noqa: E402
 from bitirme.model import build_config, build_model, count_params  # noqa: E402
-from bitirme.train import lr_at, make_optimizer, plan_steps, train, wd_at, wsd_decay_start  # noqa: E402
+from bitirme.train import (check_branch, lr_at, make_optimizer, plan_steps, train, wd_at,  # noqa: E402
+                           with_micro_batch, wsd_decay_start)
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKENIZER = ROOT / "tokenizer" / "fineweb_bpe4096.model"
@@ -194,3 +195,55 @@ def test_branch_from_checkpoint(tmp_path):
     bad["run_id"], bad["train"]["lr"] = "bad", 2e-3
     with pytest.raises(ValueError, match="train.lr"):
         train(bad, tmp_path / "d", tmp_path / "d.jsonl", device="cpu")
+
+
+def epoch_cfg(tmp_path: Path) -> dict:
+    """make_cfg + tek epoch yükleyici, 4 x 2 = 8 pencere/adım, 8 adım."""
+    cfg = make_cfg(tmp_path, schedule="wsd")
+    cfg["train"].update({"loader": "epoch", "bos_first": True, "grad_accum": 2,
+                         "tokens": 8 * 4 * 32 * 2, "warmup_tokens": 2 * 4 * 32 * 2})
+    return cfg
+
+
+def test_micro_batch_is_hardware_setting(tmp_path):
+    """--micro-batch: global batch aynı kaldıkça eğri aynı; koşu ortasında da değişebilir
+    (L4'te 128 x 4 ile başlayan koşu 3050'de 16 x 32 ile sürer)."""
+    cfg = epoch_cfg(tmp_path)
+    train(cfg, tmp_path / "a", tmp_path / "a.jsonl", device="cpu")                        # 4 x 2
+    train(with_micro_batch(cfg, 8), tmp_path / "b", tmp_path / "b.jsonl", device="cpu")   # 8 x 1
+    train(with_micro_batch(cfg, 2), tmp_path / "c", tmp_path / "c.jsonl", device="cpu",   # 2 x 4 ...
+          stop_after_steps=3)
+    train(with_micro_batch(cfg, 8), tmp_path / "c", tmp_path / "c.jsonl", device="cpu")   # ... devam 8 x 1
+    for kind, key in (("train", "loss"), ("val", "val_loss")):
+        a = losses(tmp_path / "a.jsonl", kind, key)
+        for run in ("b", "c"):
+            o = losses(tmp_path / f"{run}.jsonl", kind, key)
+            assert [s for s, _ in a] == [s for s, _ in o]
+            assert all(math.isclose(x, y, rel_tol=0, abs_tol=1e-5) for (_, x), (_, y) in zip(a, o)), (run, a, o)
+    recs = [json.loads(line) for line in (tmp_path / "c.jsonl").read_text().splitlines()]
+    assert recs[0]["cfg"]["train"]["batch_size"] == 2 and recs[0]["cfg"]["eval"]["batch_size"] == 2
+    resume = [r for r in recs if r["type"] == "resume"]
+    assert len(resume) == 1 and (resume[0]["batch_size"], resume[0]["grad_accum"]) == (8, 1)
+
+    # global batch değişirse devam reddedilir
+    train(cfg, tmp_path / "d", tmp_path / "d.jsonl", device="cpu", stop_after_steps=3)
+    bad = copy.deepcopy(cfg)
+    bad["train"]["grad_accum"] = 1
+    with pytest.raises(ValueError, match="global batch"):
+        train(bad, tmp_path / "d", tmp_path / "d.jsonl", device="cpu")
+
+    with pytest.raises(ValueError, match="tam bölmeli"):
+        with_micro_batch(cfg, 3)
+    with pytest.raises(ValueError, match="loader: epoch"):
+        with_micro_batch(make_cfg(tmp_path), 2)   # rastgele yükleyicide veri değişirdi
+    assert with_micro_batch(cfg, None) is cfg
+
+
+def test_branch_compares_global_batch(tmp_path):
+    """Dallanma micro-batch'e değil global batch'e bakar (iso-q4 L4'te, iso-q4k 3050'de olabilir)."""
+    cfg = epoch_cfg(tmp_path)
+    check_branch(cfg, with_micro_batch(cfg, 8))
+    other = copy.deepcopy(cfg)
+    other["train"]["grad_accum"] = 1
+    with pytest.raises(ValueError, match="global batch"):
+        check_branch(cfg, other)
