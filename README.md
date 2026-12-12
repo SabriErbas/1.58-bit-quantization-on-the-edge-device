@@ -95,10 +95,18 @@ python -m pytest tests                                        # birim testleri
    (`train.bin`, `val.bin`, `test.bin`, toplam ~2,7 GB) Google Drive'da `MyDrive/bitirme/tokens/`
    altına yükleyin (`data/raw` ve `splits` gerekmez).
 2. **Defteri açıp çalıştırın:** [`colab_train.ipynb`](colab_train.ipynb) defterinde
-   **L4** veya **A100** GPU seçin (`bf16` desteği için), üstteki formdan koşu YAML'ını seçin ve
-   hücreleri sırayla çalıştırın.
-3. **Kesintiden devam ve sonuçlar:** Kontrol noktaları (`runs/<run_id>/`) ve loglar
-   (`logs/<run_id>.jsonl`) doğrudan Google Drive'a yazılır. Oturum koparsa 4. hücreyi tekrar
-   çalıştırmak `latest.pt`'den birebir kaldığı yerden devam eder. Eğitim bitince logu
-   `results/logs/` altına, `hf/` klasörünü yerele alıp `export_gguf.py` ve `llama_ppl.py`
-   çalıştırılabilir.
+   **L4** veya **A100** GPU seçin (`bf16` desteği için; tek GPU sabitlemek için `REQUIRE_GPU`
+   doldurulabilir). İlk üç hücre Drive'ı bağlar, repoyu `/content/repo`'ya çeker ve token
+   dosyalarını SHA-256 doğrulamasıyla yerel SSD'ye kopyalar.
+3. **Q8 LR taraması ve tam eğitim:** **4A** hücresi repodaki `configs/runs/p01-q8-lr*.yaml`
+   koşularını sırayla çalıştırıp tamamlananları son `val_loss`'a göre karşılaştırır. Kazanan
+   LR belirlendikten sonra `configs/runs/iso-q8.yaml` içindeki `lr` güncellenip commit/push
+   edilir ve **4B** hücresiyle tam eğitim başlatılır. Diğer tekil koşular için **5.** hücre
+   kullanılır.
+4. **Kesintiden devam ve sonuçlar:** Kontrol noktaları (`runs/<run_id>/`) ve loglar
+   (`logs/<run_id>.jsonl`) doğrudan Google Drive'a yazılır. Oturum koparsa ilgili hücreyi
+   (**4A**, **4B** veya **5**) tekrar çalıştırmak `latest.pt`'den (`train`/`eval` blokları
+   doğrulanarak) kaldığı yerden devam eder; bitmiş koşular otomatik atlanır. Eğitim bitince
+   loglar `results/logs/` altına kopyalanıp commit'lenir, `hf/` klasörü yerele alınıp
+   `export_gguf.py` ve `llama_ppl.py` çalıştırılır. *(Not: `init_from` kullanan dallanma
+   config'leri için kaynak kontrol noktasının `/content/repo/runs/...` altına bağlanması gerekir.)*

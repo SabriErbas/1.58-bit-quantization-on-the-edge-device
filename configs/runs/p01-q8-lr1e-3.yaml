@@ -1,0 +1,44 @@
+## EĞİTİM İÇİN HİPERPARAMETRELER ##
+
+# P-01: Q8 LR taraması (iso-q8 modeli, D'nin %10'u = 512 adım). Tam programın oranları korunur:
+# warmup 26 adım, düşüş son 169 adım. Karar ölçütü: son val loss (en düşük olan seçilir).
+# İlk tur ızgarası: 1e-3, 2e-3, 3e-3, 5e-3. Uç kuralı: en iyi 5e-3 ise 8e-3, en iyi 1e-3 ise 6e-4 eklenir.
+# Eğitim ayarları iso-q8.yaml ile aynı (wd_off_at_decay yok); yalnız süre, warmup ve LR farklı.
+# Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
+run_id: p01-q8-lr1e-3
+model: configs/models/iso-q8.yaml
+seed: 1                   # init tohumu (anlamlılık için 3 tohum: 1, 2, 3)
+data_seed: 0              # veri sırası tohumu; tüm kollarda ve init tohumlarında aynı
+
+train:
+  tokens: 134_217_728     # 512 adım x 262.144 token = D'nin %10'u
+  batch_size: 16          # micro-batch (GPU'ya bir seferde giren pencere)
+  grad_accum: 32          # 16 x 32 = 512 dizi x 512 token = 262.144 token / adım
+  ctx: 512
+  loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
+  bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
+  lr: 1.0e-3              # tepe LR; P-01 tarama değeri (~Kaplan 9,4e-4 referansı)
+  min_lr_ratio: 0.0       # WSD sonunda LR = 0
+  warmup_tokens: 6_815_744    # 26 adım (256 x 0,1 ≈ 26)
+  schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
+  wsd_decay_frac: 0.330078125  # = 169 / 512: düşüş 343. adımda başlar (tam programın oranı)
+  weight_decay: 0.1
+  wd_embedding: false     # decay yalnız gövdenin 2B matrislerine; norm ve embedding hariç
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16             # BF16 autocast; FP32 master ağırlık ve Adam durumu
+  tf32: true
+  compile: true
+
+eval:
+  every_tokens: 16_777_216   # 64 adımda bir; 8 ölçüm
+  val_tokens: 2_097_152     # val.bin'in başından 4096 sabit pencere
+  batch_size: 16
+
+checkpoint:
+  every_tokens: 16_777_216  # latest.pt her 64 adımda
+  at_fracs: []
+
+log:
+  every_steps: 10
