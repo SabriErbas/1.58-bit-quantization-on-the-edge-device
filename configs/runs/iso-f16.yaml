@@ -16,6 +16,8 @@ train:
   loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
   bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
   lr: 1.0e-3              # tepe LR; Kaplan formülü: 0,003239 - 0,0001395 ln(6.963.200) = 1,04e-3
+                          # P-01 F16 taraması (12 Ara 2026, 512 adım, p01-f16-lr*.yaml): en iyi 3e-3
+                          # (son val 1e-3 3,5159 / 2e-3 3,5277 / 3e-3 3,4256 / 5e-3 3,8689). Bu koşu 1e-3 ile yapıldı.
   min_lr_ratio: 0.0       # WSD sonunda LR = 0
   warmup_tokens: 67_108_864  # 256 adım
   schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
