@@ -65,6 +65,57 @@ def act_quant_ste(x: torch.Tensor, bits: int = 8) -> torch.Tensor:
     return x + (xq - x).detach()
 
 
+# ---------------------------------------------------------------- Q4_K (G-13)
+#
+# llama.cpp Q4_K biçimi (ggml-quants.c, quantize_row_q4_K_ref):
+#   süper blok = 256 ağırlık = 8 grup x 32
+#   her grup: ölçek s_j ve min m_j  ->  w ≈ s_j * q - m_j,  q ∈ {0..15}
+#   s_j ve m_j 6 bite sıkıştırılır: s_j = d * ls_j, m_j = dmin * lm_j,
+#   ls_j, lm_j ∈ {0..63}; d, dmin süper blok başına fp16.
+# Seçenek B (G-13, 12 Ara): grup ölçeği min-max ile (llama.cpp'nin ilk tahmini),
+# aralık sıfırı içerir (min <= 0), ölçek ve min'ler llama.cpp'deki gibi 6 bite
+# yuvarlanır, q llama.cpp'nin son adımıyla hesaplanır. Böylece eğitimde görülen
+# ağırlık Q4_K'da birebir temsil edilir; normal dağılımlı ağırlıkta llama-quantize
+# aynı değerleri üretir (aykırı değerli bloklarda küçük fark kalabilir; llama.cpp
+# kendi çıktısında da aynı durum var).
+
+Q4K_SUPER, Q4K_GROUP = 256, 32
+
+
+def q4k_quantize(w: torch.Tensor) -> torch.Tensor:
+    """Q4_K sahte kuantizasyonu; gradyansız, fp32, w ile aynı şekil.
+
+    Satır uzunluğu (son boyut) 256'nın katı olmalı: llama.cpp satırları
+    256'lık süper bloklara böler (PLAN B-2).
+    """
+    if w.shape[-1] % Q4K_SUPER:
+        raise ValueError(f"Q4_K için satır uzunluğu 256'nın katı olmalı (verilen {w.shape[-1]})")
+    with torch.no_grad():
+        g = w.detach().float().reshape(-1, Q4K_SUPER // Q4K_GROUP, Q4K_GROUP)  # [blok, 8, 32]
+        mn = g.amin(-1).clamp(max=0.0)             # grup aralığı sıfırı içermeli
+        mx = g.amax(-1)
+        scale = (mx - mn) / 15                     # grup ölçeği (16 seviye)
+        mins = -mn                                 # >= 0, llama.cpp böyle saklıyor
+        max_scale = scale.amax(-1, keepdim=True)   # süper blok içinde en büyükler
+        max_min = mins.amax(-1, keepdim=True)
+        inv_s = torch.where(max_scale > 0, 63.0 / max_scale, torch.zeros_like(max_scale))
+        inv_m = torch.where(max_min > 0, 63.0 / max_min, torch.zeros_like(max_min))
+        ls = torch.round(inv_s * scale).clamp(max=63)   # 6 bitlik grup ölçeği
+        lm = torch.round(inv_m * mins).clamp(max=63)    # 6 bitlik grup min'i
+        d = (max_scale / 63).half().float()             # süper blok ölçekleri fp16
+        dmin = (max_min / 63).half().float()
+        s_eff = (d * ls).unsqueeze(-1)                  # gerçekte kullanılan ölçek
+        m_eff = (dmin * lm).unsqueeze(-1)
+        q = torch.where(s_eff > 0, torch.round((g + m_eff) / torch.where(s_eff > 0, s_eff, 1.0)),
+                        torch.zeros_like(g)).clamp(0, 15)
+        return (s_eff * q - m_eff).reshape(w.shape)
+
+
+def q4k_ste(w: torch.Tensor) -> torch.Tensor:
+    """İleri: Q4_K'ya yuvarlanmış ağırlık; geri: gradyan olduğu gibi (STE)."""
+    return w + (q4k_quantize(w).to(w.dtype) - w).detach()
+
+
 class BitLinear(nn.Linear):
     """Üç değerli ağırlıklı doğrusal katman (bias yok; Llama'da da yok).
 
@@ -124,6 +175,46 @@ class TernaryEmbedding(nn.Embedding):
         return f"{super().extra_repr()}, ternary"
 
 
+class Q4KLinear(nn.Linear):
+    """Ağırlığı Q4_K sahte kuantizasyonlu doğrusal katman (QAT, G-13). Bias yok."""
+
+    @classmethod
+    def from_linear(cls, lin: nn.Linear) -> "Q4KLinear":
+        if lin.bias is not None:
+            raise ValueError("bias'lı nn.Linear Q4KLinear'a çevrilemez")
+        new = cls(lin.in_features, lin.out_features, bias=False, device="meta")
+        new.weight = lin.weight
+        return new
+
+    def quantized_weight(self) -> torch.Tensor:
+        return q4k_quantize(self.weight)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return F.linear(x, q4k_ste(self.weight))
+
+    def extra_repr(self) -> str:
+        return f"{super().extra_repr()}, q4_k"
+
+
+class Q4KEmbedding(nn.Embedding):
+    """Q4_K sahte kuantizasyonlu embedding (bağlı modelde lm_head ile aynı parametre)."""
+
+    @classmethod
+    def from_embedding(cls, emb: nn.Embedding) -> "Q4KEmbedding":
+        new = cls(emb.num_embeddings, emb.embedding_dim, padding_idx=emb.padding_idx, device="meta")
+        new.weight = emb.weight
+        return new
+
+    def quantized_weight(self) -> torch.Tensor:
+        return q4k_quantize(self.weight)
+
+    def forward(self, ids: torch.Tensor) -> torch.Tensor:
+        return F.embedding(ids, q4k_ste(self.weight), self.padding_idx)
+
+    def extra_repr(self) -> str:
+        return f"{super().extra_repr()}, q4_k"
+
+
 # ---------------------------------------------------------------- model düzeyi
 
 def to_bitnet(model: nn.Module, act_bits: int | None = None, embedding: bool = True) -> nn.Module:
@@ -153,16 +244,38 @@ def to_bitnet(model: nn.Module, act_bits: int | None = None, embedding: bool = T
     return model
 
 
+def to_q4k(model: nn.Module, embedding: bool = True) -> nn.Module:
+    """Doğrusal katmanları (ve embedding=True ise embedding + lm_head'i) Q4_K QAT
+    katmanlarıyla değiştirir (yerinde). Parametre nesneleri ve state_dict anahtarları
+    korunur: Q4_0 koşusunun kontrol noktası doğrudan yüklenebilir (G-13 dallanması)."""
+    for layer in model.model.layers:
+        for parent in (layer.self_attn, layer.mlp):
+            for name, child in list(parent.named_children()):
+                if type(child) is nn.Linear:
+                    setattr(parent, name, Q4KLinear.from_linear(child))
+    if embedding:
+        tied = model.config.tie_word_embeddings
+        model.model.embed_tokens = Q4KEmbedding.from_embedding(model.model.embed_tokens)
+        model.lm_head = Q4KLinear.from_linear(model.lm_head)
+        if tied:
+            model.lm_head.weight = model.model.embed_tokens.weight
+    return model
+
+
 def apply_quant(model: nn.Module, model_cfg: dict) -> nn.Module:
     """Model ayarındaki (configs/models/*.yaml) kuantizasyon alanlarını uygular.
 
-      quant: ternary          # yoksa ya da none ise model değişmez
+      quant: ternary | q4k    # yoksa ya da none ise model değişmez
       act_bits: null          # null | 8 (K-14)
       quant_embedding: true   # tied embedding + lm_head da üç değerli
     """
     kind = model_cfg.get("quant", "none") or "none"
     if kind == "none":
         return model
+    if kind == "q4k":
+        if model_cfg.get("act_bits") is not None:
+            raise ValueError("q4k ile act_bits kullanılmaz (yalnız ağırlık QAT, §2.1)")
+        return to_q4k(model, embedding=bool(model_cfg.get("quant_embedding", True)))
     if kind != "ternary":
         raise ValueError(f"bilinmeyen quant: {kind}")
     act_bits = model_cfg.get("act_bits")
@@ -173,7 +286,7 @@ def apply_quant(model: nn.Module, model_cfg: dict) -> nn.Module:
 
 
 def ternary_state_dict(model: nn.Module) -> dict[str, torch.Tensor]:
-    """state_dict, ama üç değerli katmanların ağırlığı yerine W_q.
+    """state_dict, ama kuantize katmanların (üç değerli ve Q4_K) ağırlığı yerine W_q.
 
     Düz LlamaForCausalLM'e yüklenip save_pretrained ile yazılabilir; böylece
     convert_hf_to_gguf gizli FP ağırlığı değil eğitimde görülen ağırlığı alır.
@@ -182,10 +295,15 @@ def ternary_state_dict(model: nn.Module) -> dict[str, torch.Tensor]:
     """
     sd = model.state_dict()
     for name, mod in model.named_modules():
-        if isinstance(mod, (BitLinear, TernaryEmbedding)):
+        if isinstance(mod, QUANT_MODULES):
             sd[f"{name}.weight"] = mod.quantized_weight().to(sd[f"{name}.weight"].dtype)
     return sd
 
 
 def is_ternary(model: nn.Module) -> bool:
-    return any(isinstance(m, (BitLinear, TernaryEmbedding)) for m in model.modules())
+    """Modelde kuantize (QAT) katman var mı. Adı tarihsel: Q4_K katmanlarını da kapsar;
+    save_hf bu durumda gizli ağırlık yerine kuantize ağırlığı yazar."""
+    return any(isinstance(m, QUANT_MODULES) for m in model.modules())
+
+
+QUANT_MODULES = (BitLinear, TernaryEmbedding, Q4KLinear, Q4KEmbedding)
