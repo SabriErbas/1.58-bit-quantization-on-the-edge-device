@@ -10,12 +10,21 @@ data_seed: 0              # veri sırası tohumu; tüm kollarda ve init tohumlar
 
 train:
   tokens: 1_342_177_280   # D = 5120 adım x 262.144 token
-  batch_size: 16          # micro-batch (GPU'ya bir seferde giren pencere)
-  grad_accum: 32          # 16 x 32 = 512 dizi x 512 token = 262.144 token / adım
+  # Micro-batch Colab L4 (22,5 GB) için büyütüldü; eski değer 16 x 32 (RTX 3050, 4 GB).
+  # Matematik aynı: global batch yine 512 pencere ve EpochWindowLoader her adımda aynı
+  # pencereleri verir; kayıp micro-batch ortalaması / grad_accum = 512 pencerenin ortalaması
+  # (pencereler eşit uzunlukta, dolgu yok); Q8 kolunda batch'e bağlı katman yok.
+  # Fark yalnız float toplama sırası (kollar arasında zaten var: F16 32 x 16, TQ2 8 x 64).
+  batch_size: 128         # micro-batch (GPU'ya bir seferde giren pencere); tahmini tepe bellek ~11 GB
+  grad_accum: 4           # 128 x 4 = 512 dizi x 512 token = 262.144 token / adım
   ctx: 512
   loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
   bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
-  lr: 9.4e-4              # tepe LR; Kaplan formülü: 0,003239 - 0,0001395 ln(13.934.592) = 9,4e-4 (§2.1)
+  lr: 1.0e-3              # tepe LR; P-01 Q8 taramasının kazananı (12 Ara 2026)
+                          # Kaplan formülü 9,4e-4 veriyordu: 0,003239 - 0,0001395 ln(13.934.592) = 9,4e-4 (§2.1)
+                          # P-01 (512 adım, p01-q8-lr*.yaml, Colab L4) son val: 6e-4 3,5008 / 1e-3 3,3579 /
+                          # 2e-3 3,4230 / 3e-3 3,5497 / 5e-3 3,7574. En iyi 1e-3, iki yandan sarılı
+                          # (6e-4 uç kuralı ek noktası, 3b2495a).
   min_lr_ratio: 0.0       # WSD sonunda LR = 0
   warmup_tokens: 67_108_864  # 256 adım
   schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
@@ -32,7 +41,7 @@ train:
 eval:
   every_tokens: 67_108_864  # 256 adımda bir; 20 ölçüm
   val_tokens: 2_097_152     # val.bin'in başından 4096 sabit pencere
-  batch_size: 16
+  batch_size: 128           # val kaybı toplam / token sayısı; batch boyutu sonucu değiştirmez
 
 checkpoint:
   every_tokens: 33_554_432  # latest.pt her 128 adımda
