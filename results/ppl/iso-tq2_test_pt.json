@@ -1,0 +1,13 @@
+{
+  "ppl": 14.86131463928378,
+  "nll_mean": 2.698761503699791,
+  "n_chunks": 5620,
+  "n_scored": 1433100,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/iso-tq2/hf",
+  "split": "test",
+  "elapsed_s": 132.78,
+  "device": "cuda"
+}
