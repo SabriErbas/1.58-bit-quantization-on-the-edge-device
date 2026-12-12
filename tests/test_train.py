@@ -1,5 +1,6 @@
 """Eğitim döngüsü testleri: devam ettirilen koşu kesintisiz koşuyla aynı mı (G-06 kabul ölçütü)."""
 
+import copy
 import json
 import math
 import sys
@@ -158,3 +159,38 @@ def test_iso_f16_plan_and_model():
     groups = make_optimizer(model, tr, "cpu").param_groups
     assert sum(p.numel() for p in groups[0]["params"]) == 6_963_200  # yalnız gövde matrisleri
     assert len(groups[0]["params"]) == 35
+
+
+def test_branch_from_checkpoint(tmp_path):
+    """G-13 dallanması: init_from ile başka koşunun kontrol noktasından devam."""
+    cfg = make_cfg(tmp_path)  # 8 adım; ckpt_0.50.pt = 4. adım
+    train(cfg, tmp_path / "a", tmp_path / "a.jsonl", device="cpu")
+
+    # 1) Aynı model ayarıyla dallanan koşu, kaynağın 5-8. adımlarını birebir tekrar etmeli
+    br = copy.deepcopy(cfg)
+    br["run_id"] = "br"
+    br["train"]["init_from"] = str(tmp_path / "a" / "ckpt_0.50.pt")
+    train(br, tmp_path / "b", tmp_path / "b.jsonl", device="cpu")
+    a = [x for x in losses(tmp_path / "a.jsonl", "train", "loss") if x[0] > 4]
+    b = losses(tmp_path / "b.jsonl", "train", "loss")
+    assert [s for s, _ in b] == [5, 6, 7, 8]
+    assert all(math.isclose(x, y, rel_tol=0, abs_tol=1e-6) for (_, x), (_, y) in zip(a, b)), (a, b)
+    recs = [json.loads(line) for line in (tmp_path / "b.jsonl").read_text().splitlines()]
+    assert recs[0]["type"] == "meta" and recs[0]["init_from"]["step"] == 4
+    assert recs[1]["type"] == "branch" and recs[1]["src_run_id"] == "test"
+
+    # 2) Q4_K QAT ile dallanma çalışıyor (model ayarı yalnız quant alanında farklı)
+    q = tmp_path / "model_q4k.yaml"
+    q.write_text(Path(cfg["model"]).read_text() + "quant: q4k\n")
+    br2 = copy.deepcopy(br)
+    br2["run_id"], br2["model"] = "br2", str(q)
+    hf = train(br2, tmp_path / "c", tmp_path / "c.jsonl", device="cpu")
+    c = losses(tmp_path / "c.jsonl", "train", "loss")
+    assert [s for s, _ in c] == [5, 6, 7, 8] and all(math.isfinite(x) for _, x in c)
+    assert (hf / "model.safetensors").exists()
+
+    # 3) Program farklıysa (ör. LR) dallanma reddedilir
+    bad = copy.deepcopy(br)
+    bad["run_id"], bad["train"]["lr"] = "bad", 2e-3
+    with pytest.raises(ValueError, match="train.lr"):
+        train(bad, tmp_path / "d", tmp_path / "d.jsonl", device="cpu")

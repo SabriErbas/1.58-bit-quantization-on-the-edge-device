@@ -13,6 +13,12 @@ Böylece her koşulda T tam olarak tüketilir ve 0,9T kontrol noktası tam
 Log: results/logs/<run_id>.jsonl (her satır bir JSON kaydı; "type" alanı: meta/train/val/resume/end)
 
 Devam: aynı komut tekrar çalıştırılınca latest.pt varsa oradan devam eder.
+
+Dallanma (G-13): train.init_from başka bir koşunun kontrol noktasını gösterirse
+(ör. runs/iso-q4/ckpt_0.90.pt) ve bu koşunun latest.pt'si yoksa, model, optimizer,
+veri yükleyici, RNG ve adım oradan alınır; eğitim aynı LR programıyla o adımdan
+devam eder. Model ayarı farklı olabilir (ör. quant: q4k), ama mimari ve eğitim
+programı aynı olmalı (check_branch). Sonraki kesintilerde normal devam (latest.pt) kullanılır.
 Devam ettirilen koşu kesintisiz koşuyla aynı batch'leri görür ve aynı eğriyi verir
 (tests/test_train.py).
 """
@@ -156,6 +162,30 @@ def save_checkpoint(path: Path, model, opt, step: int, loader: TokenWindowLoader
     os.replace(tmp, path)
 
 
+# Dallanmada kaynak koşuyla aynı olması gereken eğitim ayarları (G-13).
+BRANCH_KEYS = ("tokens", "batch_size", "grad_accum", "ctx", "loader", "bos_first", "lr", "min_lr_ratio",
+               "warmup_tokens", "schedule", "wsd_decay_frac", "weight_decay", "wd_off_at_decay",
+               "wd_embedding", "beta1", "beta2", "grad_clip")
+MODEL_QUANT_KEYS = ("quant", "act_bits", "quant_embedding")
+
+
+def check_branch(src_cfg: dict, cfg: dict) -> None:
+    """Dallanılan koşu ile yeni koşunun programı ve mimarisi aynı mı; değilse hata."""
+    diffs = []
+    a, b = src_cfg.get("train", {}), cfg["train"]
+    for k in BRANCH_KEYS:
+        if a.get(k) != b.get(k):
+            diffs.append(f"train.{k}: {a.get(k)!r} != {b.get(k)!r}")
+    for k in ("seed", "data_seed"):
+        if src_cfg.get(k) != cfg.get(k):
+            diffs.append(f"{k}: {src_cfg.get(k)!r} != {cfg.get(k)!r}")
+    ma = {k: v for k, v in load_yaml(resolve(src_cfg["model"])).items() if k not in MODEL_QUANT_KEYS}
+    mb = {k: v for k, v in load_yaml(resolve(cfg["model"])).items() if k not in MODEL_QUANT_KEYS}
+    if ma != mb:
+        diffs.append(f"model mimarisi farklı: {src_cfg['model']} / {cfg['model']}")
+    if diffs:
+        raise ValueError("init_from ile dallanma uyumsuz:\n  " + "\n  ".join(diffs))
+
 def truncate_log(log_path: Path, step: int) -> None:
     """Devam ederken, kaldığımız adımdan sonraki (artık geçersiz) log satırlarını sil."""
     if not log_path.exists():
@@ -219,8 +249,19 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
     log_path.parent.mkdir(parents=True, exist_ok=True)
     latest = out_dir / "latest.pt"
     step = 0
-    if latest.exists():
-        st = torch.load(latest, map_location=device, weights_only=False)
+    fresh = not latest.exists()            # bu koşunun ilk başlatılışı mı (meta kaydı yazılacak)
+    branched = None                        # init_from ile dallanıldıysa kaynağın bilgisi
+    ckpt = latest if latest.exists() else None
+    if ckpt is None and tr.get("init_from"):
+        ckpt = resolve(tr["init_from"])
+        if not ckpt.exists():
+            raise FileNotFoundError(f"init_from bulunamadı: {ckpt}")
+    if ckpt is not None:
+        st = torch.load(ckpt, map_location=device, weights_only=False)
+        if fresh:                          # dallanma: kaynağın ayarlarıyla uyum kontrolü
+            check_branch(st["run_cfg"], cfg)
+            branched = {"from": str(tr["init_from"]), "src_run_id": st["run_cfg"].get("run_id"),
+                        "step": st["step"]}
         model.load_state_dict(st["model"])
         opt.load_state_dict(st["optimizer"])
         loader.load_state_dict(st["loader"])
@@ -229,20 +270,25 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
         if st["cuda_rng"] is not None and torch.cuda.is_available():
             torch.cuda.set_rng_state_all([s.cpu() for s in st["cuda_rng"]])
         step = st["step"]
-        truncate_log(log_path, step)
+        if not fresh:
+            truncate_log(log_path, step)
 
     def log(rec: dict) -> None:
         with open(log_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
-    if step == 0:
+    if fresh:
         log_path.write_text("")
         log({"type": "meta", "run_id": cfg["run_id"], "params": count_params(model), "plan": plan,
-             "git": git_info(), **device_info(device), "amp": "bf16" if amp else "fp32", "cfg": cfg})
+             "git": git_info(), **device_info(device), "amp": "bf16" if amp else "fp32", "cfg": cfg,
+             **({"init_from": branched} if branched else {})})
+        if branched:
+            log({"type": "branch", "step": step, "tokens": loader.tokens_seen, **branched})
     else:
         log({"type": "resume", "step": step, "tokens": loader.tokens_seen, **device_info(device)})
     print(describe(model))
-    print(f"{plan['total']} adım x {plan['tok_per_step']} token; başlangıç adımı {step}")
+    print(f"{plan['total']} adım x {plan['tok_per_step']} token; başlangıç adımı {step}"
+          + (f" (dallanma: {branched['from']})" if branched else ""))
 
     if device.startswith("cuda"):
         torch.cuda.reset_peak_memory_stats(device)
