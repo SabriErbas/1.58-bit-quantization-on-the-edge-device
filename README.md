@@ -98,12 +98,30 @@ python -m pytest tests                                        # birim testleri
    **L4** veya **A100** GPU seçin (`bf16` desteği için; tek GPU sabitlemek için `REQUIRE_GPU`
    doldurulabilir). İlk üç hücre Drive'ı bağlar, repoyu `/content/repo`'ya çeker ve token
    dosyalarını SHA-256 doğrulamasıyla yerel SSD'ye kopyalar.
-3. **Q8 LR taraması ve tam eğitim:** **4A** hücresi repodaki `configs/runs/p01-q8-lr*.yaml`
+3. **Micro-batch'i Colab GPU'suna göre ayarlayın (koşudan önce, config'te):** Repodaki
+   config'lerin `batch_size`/`grad_accum` değerleri yerel RTX 3050 Laptop (4 GB) için seçildi
+   (Q8/Q4 16×32, F16 32×16, TQ2 8×64). Colab'da koşacak bir config'te, commit/push etmeden önce,
+   `train.batch_size` GPU belleğine göre büyütülüp `grad_accum` küçültülür. Çarpım hep 512
+   kalmalıdır (512 pencere × 512 token = 262.144 token/adım). `eval.batch_size` de
+   büyütülebilir. Sonuç değişmez: `EpochWindowLoader` her adımda aynı pencereleri verir,
+   aktivasyon ölçekleri token başına, ağırlık ölçekleri ağırlıktan hesaplanır. Modelde dropout
+   ya da batch'e bağlı katman yoktur; fark yalnız float toplama sırasıdır. Koşu başlayınca
+   logun ilk `train` kayıtlarındaki `max_mem_gb` kartın belleğiyle karşılaştırılır; çok
+   altındaysa kartın belleğinin çoğu kullanılmıyordur.
+   - *Neden:* 12 Aralık 2026'da P-01 Q8 taramasının 5 koşusu (512'şer adım) L4'te (22,5 GB)
+     3050 değerleriyle (16×32) koştu. Tepe bellek 1,56 GB, hız ~167 bin token/sn, koşu başına
+     ~13 dk oldu. Ardından `iso-q8.yaml` 128×4'e alındı (tahmini tepe ~11 GB). Büyük
+     micro-batch'in L4'te ne kadar hız kazandırdığı henüz ölçülmedi.
+   - *Sınırlar:* Değer koşunun ortasında değiştirilmez: **4B** ve **5.** hücreler, `latest.pt`
+     içindeki `train`/`eval` bloğu config ile uyuşmazsa durur. `init_from` ile dallanan
+     koşular (ör. `iso-q4k` ← `iso-q4`) kaynakla aynı `batch_size`/`grad_accum` değerlerini
+     ister (`check_branch`). Yerelde (3050) sürdürülecek bir koşu 4 GB'a sığan değerde kalır.
+4. **Q8 LR taraması ve tam eğitim:** **4A** hücresi repodaki `configs/runs/p01-q8-lr*.yaml`
    koşularını sırayla çalıştırıp tamamlananları son `val_loss`'a göre karşılaştırır. Kazanan
    LR belirlendikten sonra `configs/runs/iso-q8.yaml` içindeki `lr` güncellenip commit/push
    edilir ve **4B** hücresiyle tam eğitim başlatılır. Diğer tekil koşular için **5.** hücre
    kullanılır.
-4. **Kesintiden devam ve sonuçlar:** Kontrol noktaları (`runs/<run_id>/`) ve loglar
+5. **Kesintiden devam ve sonuçlar:** Kontrol noktaları (`runs/<run_id>/`) ve loglar
    (`logs/<run_id>.jsonl`) doğrudan Google Drive'a yazılır. Oturum koparsa ilgili hücreyi
    (**4A**, **4B** veya **5**) tekrar çalıştırmak `latest.pt`'den (`train`/`eval` blokları
    doğrulanarak) kaldığı yerden devam eder; bitmiş koşular otomatik atlanır. Eğitim bitince
