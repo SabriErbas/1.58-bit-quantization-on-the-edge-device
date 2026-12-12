@@ -6,7 +6,8 @@ Akış:
   ardından üç kontrol:
     1) tip:   her tensör beklenen tipte mi (normlar F32, geri kalanı hedef biçim)
     2) boyut: dosya, scripts/model_size.py hesabından %2'den fazla sapıyor mu
-    3) kayıpsızlık (yalnız tq2_0): GGUF, hf/'deki üç değerli ağırlıklarla birebir aynı mı
+    3) kayıpsızlık (QAT modellerde: ternary -> tq2_0, q4k -> q4_k): GGUF, hf/'deki
+       eğitimde görülen ağırlıklarla birebir aynı mı
   Kontrollerden biri tutmazsa betik hata koduyla (1) çıkar.
 
 Kullanım (depo kökünden):
@@ -61,9 +62,15 @@ def run(cmd: list[str], quiet: bool = True) -> str:
     return res.stdout + res.stderr
 
 
-def to_f16(hf: Path, out: Path, name: str) -> None:
+def to_gguf(hf: Path, out: Path, name: str, outtype: str = "f16") -> None:
     run([sys.executable, str(LLAMA_DIR / "convert_hf_to_gguf.py"), str(hf),
-         "--outtype", "f16", "--outfile", str(out), "--model-name", name])
+         "--outtype", outtype, "--outfile", str(out), "--model-name", name])
+
+
+# Ara dosyanın tipi. Q4_K QAT ağırlıkları (ölçek x q - min) fp16'da birebir temsil edilmez;
+# F16 ara dosya onları hafifçe kaydırırdı. F32 ara dosya llama-quantize'a eğitimdeki değerleri
+# aynen verir. TQ2_0'da ±γ fp16'da birebir temsil edildiği için F16 yeterli (ve dosya yarı boyutta).
+INTERMEDIATE = {"q4_k": "f32"}
 
 
 def quantize(src: Path, dst: Path, fmt: str, threads: int) -> None:
@@ -116,6 +123,28 @@ def check_size(path: Path, hf: Path, fmt: str) -> bool:
     return ok
 
 
+def qat_kind(run_dir: Path) -> str | None:
+    """Koşunun model ayarındaki quant alanı (ternary | q4k | None), logun meta kaydından.
+
+    Eğitimde kuantize edilmiş (QAT) bir model hedef biçime çevriliyorsa dışa aktarma
+    kayıpsız olmalı; düz eğitilmiş (PTQ) modelde fark beklenir.
+    """
+    import yaml
+    logs = [ROOT / "results" / "logs" / f"{run_dir.name}.jsonl", *sorted(run_dir.glob("*.jsonl"))]
+    log = next((p for p in logs if p.exists()), None)  # deneme koşularında log run_dir içinde olabilir
+    if log is None:
+        return None
+    meta = json.loads(log.read_text().splitlines()[0])
+    if meta.get("type") != "meta":
+        return None
+    model_yaml = resolve(meta["cfg"]["model"])
+    return (yaml.safe_load(model_yaml.read_text()) or {}).get("quant")
+
+
+# hangi QAT türü hangi biçimde kayıpsız olmalı
+LOSSLESS = {"tq2_0": "ternary", "q4_k": "q4k"}
+
+
 def check_lossless(path: Path, hf: Path) -> bool:
     """scripts/export/check_gguf_vs_hf.py'yi çalıştırır; çıkış kodu 0 ise birebir aynı."""
     res = subprocess.run([sys.executable, str(SCRIPTS / "export" / "check_gguf_vs_hf.py"), str(hf), str(path)],
@@ -148,20 +177,25 @@ def main() -> None:
     if not (hf / "config.json").exists():
         sys.exit(f"HATA: {hf} yok; eğitim bitmemiş olabilir (ya da --ckpt ver)")
 
-    f16 = run_dir / f"{name}-f16.gguf"
+    mid = INTERMEDIATE.get(args.format, "f16")
+    f16 = run_dir / f"{name}-{mid}.gguf"
     out = resolve(args.out) if args.out else run_dir / f"{name}-{args.format}.gguf"
 
-    print(f"[1/2] hf -> F16 GGUF: {f16.name}")
-    to_f16(hf, f16 if args.format != "f16" else out, name)
+    print(f"[1/2] hf -> {mid.upper()} GGUF: {f16.name}")
+    to_gguf(hf, f16 if args.format != "f16" else out, name, mid if args.format != "f16" else "f16")
     if args.format != "f16":
-        print(f"[2/2] F16 -> {args.format.upper()}: {out.name}")
+        print(f"[2/2] {mid.upper()} -> {args.format.upper()}: {out.name}")
         quantize(f16, out, args.format, args.threads)
 
     print("Kontroller:")
     ok = check_types(out, args.format)
     ok &= check_size(out, hf, args.format)
-    if args.format == "tq2_0":
-        ok &= check_lossless(out, hf)
+    if args.format in LOSSLESS:
+        kind = qat_kind(run_dir)
+        if kind == LOSSLESS[args.format] or (args.format == "tq2_0" and kind is None):
+            ok &= check_lossless(out, hf)
+        else:
+            print(f"  kayıpsız: atlandı (model {kind or 'düz'} eğitilmiş; {args.format} PTQ, fark beklenir)")
 
     print(f"\n{out}  ({out.stat().st_size / 2**20:.2f} MiB)")
     if not ok:
