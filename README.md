@@ -86,3 +86,19 @@ python -m pytest tests                                        # birim testleri
   devam ettirilen koşu kesintisiz koşuyla aynı eğriyi verir (`tests/test_train.py`).
 - **Aktarım sınaması:** `python scripts/export/check_tq_roundtrip.py` üç değerli ağırlıkların
   TQ2_0/TQ1_0'a kayıpsız gittiğini ve hiçbir tensörün başka tipe düşmediğini doğrular.
+
+## Google Colab ile eğitim
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SabriErbas/1.58-bit-quantization-on-the-edge-device/blob/main/colab_train.ipynb)
+
+1. **Tek seferlik veri yükleme:** Yerel `data/fineweb/tokens/` klasöründeki 3 dosyayı
+   (`train.bin`, `val.bin`, `test.bin`, toplam ~2,7 GB) Google Drive'da `MyDrive/bitirme/tokens/`
+   altına yükleyin (`data/raw` ve `splits` gerekmez).
+2. **Defteri açıp çalıştırın:** [`colab_train.ipynb`](colab_train.ipynb) defterinde
+   **L4** veya **A100** GPU seçin (`bf16` desteği için), üstteki formdan koşu YAML'ını seçin ve
+   hücreleri sırayla çalıştırın.
+3. **Kesintiden devam ve sonuçlar:** Kontrol noktaları (`runs/<run_id>/`) ve loglar
+   (`logs/<run_id>.jsonl`) doğrudan Google Drive'a yazılır. Oturum koparsa 4. hücreyi tekrar
+   çalıştırmak `latest.pt`'den birebir kaldığı yerden devam eder. Eğitim bitince logu
+   `results/logs/` altına, `hf/` klasörünü yerele alıp `export_gguf.py` ve `llama_ppl.py`
+   çalıştırılabilir.
