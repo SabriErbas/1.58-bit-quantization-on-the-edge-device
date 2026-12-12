@@ -1,0 +1,47 @@
+## EĞİTİM İÇİN HİPERPARAMETRELER ##
+
+# İso-byte deneyi, Q4_K kolu (G-13). iso-q4'ün 4608. adım (0,90) kaydından dallanır,
+# son 512 adımı Q4_K QAT ile eğitir. Program (LR, WSD, veri sırası) iso-q4 ile aynı: kaldığı yerden sürer.
+# Dışa aktarma: export_gguf.py runs/iso-q4k --format q4_k
+
+# Bütün kollar aynı D'yi, global batch'i, LR programı adımlarını ve veri sırasını kullanır.
+# Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
+run_id: iso-q4k
+model: configs/models/iso-q4k.yaml
+seed: 1                   # init tohumu (anlamlılık için 3 tohum: 1, 2, 3)
+data_seed: 0              # veri sırası tohumu; tüm kollarda ve init tohumlarında aynı
+
+train:
+  init_from: runs/iso-q4/ckpt_0.90.pt   # dallanma kaynağı (train.py: latest.pt yoksa buradan başlar)
+  tokens: 1_342_177_280   # D = 5120 adım x 262.144 token
+  batch_size: 16          # micro-batch (GPU'ya bir seferde giren pencere)
+  grad_accum: 32          # 16 x 32 = 512 dizi x 512 token = 262.144 token / adım
+  ctx: 512
+  loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
+  bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
+  lr: 8.5e-4              # tepe LR; Kaplan formülü: 0,003239 - 0,0001395 ln(27.262.976) = 8,5e-4 (§2.1)
+  min_lr_ratio: 0.0       # WSD sonunda LR = 0
+  warmup_tokens: 67_108_864  # 256 adım
+  schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
+  wsd_decay_frac: 0.330078125  # = 1690 / 5120: düşüş 3430. adımda başlar
+  weight_decay: 0.1
+  wd_embedding: false     # decay yalnız gövdenin 2B matrislerine; norm ve embedding hariç
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16             # BF16 autocast; FP32 master ağırlık ve Adam durumu
+  tf32: true
+  compile: true
+
+eval:
+  every_tokens: 67_108_864  # 256 adımda bir; 20 ölçüm
+  val_tokens: 2_097_152     # val.bin'in başından 4096 sabit pencere
+  batch_size: 16
+
+checkpoint:
+  every_tokens: 33_554_432  # latest.pt her 128 adımda
+  # kalıcı: 1280 (D/4), 2560 (D/2), 3430 (sabit faz sonu), 3840 (3D/4), 4608 (Q4_K dalı); son 5120 = final.pt
+  at_fracs: [0.25, 0.5, 0.669921875, 0.75, 0.9]
+
+log:
+  every_steps: 10

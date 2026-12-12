@@ -1,0 +1,27 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
+# İso-byte deneyi, Q4_0 kolu ve Q4_K (QAT) kolu ortak mimari (vocab 4096, bütçe ~16,6 MB;
+# ayarlar belgesi §2.1, 9 Ara 2026). Q4_0: eğitim BF16, sonunda PTQ. Q4_K: Q4_0 koşusunun
+# 4608. adımından dallanıp son 512 adım QAT (G-13).
+# N = 8 x (4 x 512^2 + 3 x 512 x 1536) + 4096 x 512 = 27.262.976 + 2.097.152 = 29.360.128
+# (bağlı embedding bir kez sayılır, norm'lar hariç).
+# GGUF Q4_0/Q4_K (embedding dahil, 4,5 bit/param): tensörler ~16,55 MB. llama-quantize
+# varsayılanı bağlı embedding'i Q6_K yapar; bütçe için --output-tensor-type q4_0 (Q4_K kolunda q4_k)
+# açıkça verilmeli (PLAN B-1). scripts/model_size.py ile kontrol.
+
+hidden_size: 512              # token vektörü boyutu (d_model); 512 = 2 x 256 (Q4_K süper blok)
+intermediate_size: 1536       # SwiGLU iç genişliği (1536 = 6 x 256; d_ff / d_model = 3)
+num_hidden_layers: 8          # Transformer blok sayısı
+num_attention_heads: 8        # başlık boyutu 64 (512 / 8)
+tie_word_embeddings: true     # giriş ve çıkış embedding'i aynı matris (dosya bütçesine bir kez girer)
+dim_multiple: 256             # Q4_K süper blok boyu (Q4_0 için 32 yeterdi)
+init_std: 0.02                # N(0; 0,02)
+scaled_residual_init: true    # o_proj ve down_proj: 0,02 / sqrt(2 x 8) = 0,005 (GPT-2)
+rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı
+rope_theta: 10000.0           # RoPE (token konumu) frekans tabanı
+
+## KUANTİZASYON (Q4_K kolu, G-13) ##
+# Mimari iso-q4 ile birebir aynı (dallanma bunu şart koşuyor: train.check_branch).
+# Fark yalnız burada: doğrusal katmanlar ve bağlı embedding Q4_K sahte kuantizasyonlu (QAT, STE).
+quant: q4k                    # seçenek B: llama.cpp Q4_K biçimi (256'lık süper blok, 32'lik grup, 6 bit ölçek)
+quant_embedding: true         # bağlı embedding + lm_head da Q4_K (§2.1: lineer + embedding)
