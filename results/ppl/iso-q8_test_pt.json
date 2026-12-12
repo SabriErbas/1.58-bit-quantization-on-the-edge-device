@@ -1,0 +1,13 @@
+{
+  "ppl": 15.10849776216616,
+  "nll_mean": 2.715257351234012,
+  "n_chunks": 5620,
+  "n_scored": 1433100,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/content/drive/MyDrive/bitirme/runs/iso-q8/hf",
+  "split": "test",
+  "elapsed_s": 21.04,
+  "device": "cuda"
+}
