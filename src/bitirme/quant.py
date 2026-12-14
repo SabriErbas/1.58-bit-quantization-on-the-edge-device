@@ -307,3 +307,45 @@ def is_ternary(model: nn.Module) -> bool:
 
 
 QUANT_MODULES = (BitLinear, TernaryEmbedding, Q4KLinear, Q4KEmbedding)
+
+
+# ------------------------------------------- llama.cpp aktivasyon kuantizasyonu (yalnız değerlendirme)
+#
+# llama.cpp CPU'da kuantize ağırlıklı matris çarpımında girdiyi (aktivasyonu) ağırlık tipinin
+# "vec_dot_type"ına çevirir (ggml-cpu, type_traits_cpu):
+#   Q4_K, TQ2_0 -> Q8_K: 256'lık blok, ölçek fp32, d = max/(-127) (max: mutlakça en büyük, işaretli)
+#   Q8_0, Q4_0  -> Q8_0: 32'lik blok, ölçek fp16, d = amax/127, q = roundf(x/d)
+# Eğitimde aktivasyon kuantizasyonu yok (D-17); bu kancalar yalnız PyTorch/llama.cpp PPL farkının
+# nedenini ayırmak için PyTorch değerlendirmesine eklenir (scripts/eval_ppl.py --act).
+
+def q8k_act(x: torch.Tensor) -> torch.Tensor:
+    """ggml quantize_row_q8_K_ref + dequantize: son boyut 256'lık bloklara bölünür."""
+    shp = x.shape
+    xb = x.float().reshape(-1, 256)
+    idx = xb.abs().argmax(dim=1, keepdim=True)
+    mx = xb.gather(1, idx)                                   # işaretli, mutlakça en büyük
+    iscale = torch.where(mx != 0, -127.0 / mx, torch.zeros_like(mx))
+    q = torch.clamp(torch.round(iscale * xb), max=127)       # nearest_int: yarıda çifte yuvarlar
+    d = torch.where(mx != 0, 1.0 / iscale, torch.zeros_like(mx))
+    return (q * d).reshape(shp).to(x.dtype)
+
+
+def q80_act(x: torch.Tensor) -> torch.Tensor:
+    """ggml quantize_row_q8_0_ref + dequantize: 32'lik blok, fp16 ölçek, roundf (sıfırdan uzağa)."""
+    shp = x.shape
+    xb = x.float().reshape(-1, 32)
+    d = xb.abs().amax(dim=1, keepdim=True) / 127.0
+    inv = torch.where(d != 0, 1.0 / d, torch.zeros_like(d))
+    v = xb * inv
+    q = torch.sign(v) * torch.floor(v.abs() + 0.5)
+    return (q * d.half().float()).reshape(shp).to(x.dtype)
+
+
+ACT_QUANT = {"q8_k": q8k_act, "q8_0": q80_act}
+
+
+def add_act_quant_hooks(model: nn.Module, kind: str) -> list:
+    """Her nn.Linear'ın (lm_head dahil) girdisini llama.cpp gibi kuantize eden kancalar ekler."""
+    fn = ACT_QUANT[kind]
+    return [m.register_forward_pre_hook(lambda _m, args: (fn(args[0]),) + args[1:])
+            for m in model.modules() if isinstance(m, nn.Linear)]

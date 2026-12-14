@@ -143,14 +143,21 @@ def qat_kind(run_dir: Path) -> str | None:
 
 # hangi QAT türü hangi biçimde kayıpsız olmalı
 LOSSLESS = {"tq2_0": "ternary", "q4_k": "q4k"}
+# tensör başına izin verilen farklı eleman oranı. TQ2_0 birebir olmalı. Q4_K'da llama-quantize
+# nadir blokların ölçek/min'ini bizim min-max'tan farklı seçebiliyor (iso-q4k-lr1.5e-3:
+# token_embd'de 8192 bloğun 1'i, 32 eleman); asıl ölçüt llama_ppl.py --compare (≤ %0,1).
+MISMATCH_TOL = {"tq2_0": 0.0, "q4_k": 0.005}
 
 
-def check_lossless(path: Path, hf: Path) -> bool:
+def check_lossless(path: Path, hf: Path, tol: float = 0.0) -> bool:
     """scripts/export/check_gguf_vs_hf.py'yi çalıştırır; çıkış kodu 0 ise birebir aynı."""
-    res = subprocess.run([sys.executable, str(SCRIPTS / "export" / "check_gguf_vs_hf.py"), str(hf), str(path)],
-                         capture_output=True, text=True)
+    res = subprocess.run([sys.executable, str(SCRIPTS / "export" / "check_gguf_vs_hf.py"), str(hf), str(path),
+                          "--max-mismatch-frac", str(tol)], capture_output=True, text=True)
     ok = res.returncode == 0
-    print(f"  kayıpsız: {'birebir aynı -> tamam' if ok else 'FARK VAR -> HATA'}")
+    within = "TOLERANS İÇİNDE" in res.stdout
+    print(f"  kayıpsız: {('tolerans içinde (≤ %g) -> tamam' % tol) if within else 'birebir aynı -> tamam' if ok else 'FARK VAR -> HATA'}")
+    if within:
+        print("\n".join("            " + l.strip() for l in res.stdout.splitlines() if "farklı eleman oranı" in l))
     if not ok:
         print(res.stdout[-2000:], res.stderr[-2000:], sep="\n")
     return ok
@@ -193,7 +200,7 @@ def main() -> None:
     if args.format in LOSSLESS:
         kind = qat_kind(run_dir)
         if kind == LOSSLESS[args.format] or (args.format == "tq2_0" and kind is None):
-            ok &= check_lossless(out, hf)
+            ok &= check_lossless(out, hf, MISMATCH_TOL[args.format])
         else:
             print(f"  kayıpsız: atlandı (model {kind or 'düz'} eğitilmiş; {args.format} PTQ, fark beklenir)")
 

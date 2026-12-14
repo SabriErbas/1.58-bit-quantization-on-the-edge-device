@@ -6,6 +6,15 @@ Kullanım:
   python scripts/llama_ppl.py runs/fp-ref/fp-ref-f16.gguf --chunks 200
   python scripts/llama_ppl.py ... --compare results/ppl/fp-ref_test_pt.json   # PyTorch ile farkı yazdır
 
+Eşik (K-08): |fark| < %0,1. Neyle karşılaştırılacağı ağırlık tipine bağlı:
+  F16          düz PyTorch (eval_ppl.py)
+  kuantize     aktivasyonu llama.cpp gibi kuantize edilmiş PyTorch (eval_ppl.py --act):
+               Q4_K, TQ2_0 -> --act q8_k ; Q8_0, Q4_0 -> --act q8_0
+Gerekçe (14 Ara 2026): llama.cpp CPU'da kuantize ağırlıklı matris çarpımında aktivasyonu
+Q8_K/Q8_0'a çevirir; eğitimde aktivasyon kuantizasyonu yok. iso-q4k-lr1.5e-3 tohum 1/2'de düz
+PyTorch'a göre fark +%0,218 / +%0,103 iken, Q8_K aktivasyonlu PyTorch'a göre +%0,025 / +%0,003.
+Düz PyTorch'a karşı fark yine yazdırılır (bilgi); eşik aktivasyonlu karşılaştırmaya uygulanır.
+
 Komut: llama-perplexity -m <gguf> -f data/fineweb/splits/test.txt -c 512 --no-escape
 --no-escape her zaman verilir (PLAN D-09). Süre ölçülür (K-11 için).
 Çıktı: results/ppl/<gguf adı>_test_llama.json; ham çıktı yanında .log olarak.
@@ -27,6 +36,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bitirme.config import ROOT, data_paths, resolve  # noqa: E402
 
 LLAMA_DIR = Path(os.environ.get("LLAMA_CPP_DIR", ROOT / "third_party" / "llama.cpp"))
+
+
+# ağırlık tipi -> llama.cpp CPU'nun aktivasyonu çevirdiği tip (eval_ppl.py --act)
+ACT_FOR = {"Q4_K": "q8_k", "TQ2_0": "q8_k", "Q8_0": "q8_0", "Q4_0": "q8_0"}
+
+
+def gguf_kind(path: Path) -> str:
+    """Normlar dışındaki tensörlerin en yaygın tipi (ör. Q4_K)."""
+    import gguf
+    counts: dict[str, int] = {}
+    for t in gguf.GGUFReader(str(path)).tensors:
+        if not t.name.endswith("norm.weight"):
+            counts[t.tensor_type.name] = counts.get(t.tensor_type.name, 0) + 1
+    return max(counts, key=counts.get)
 
 
 def main() -> None:
@@ -71,7 +94,14 @@ def main() -> None:
         if pt["n_chunks"] != res["n_chunks"]:
             print(f"UYARI: parça sayıları farklı (PyTorch {pt['n_chunks']}, llama.cpp {res['n_chunks']})")
         diff = (res["ppl"] - pt["ppl"]) / pt["ppl"] * 100
-        print(f"PyTorch {pt['ppl']:.4f}  llama.cpp {res['ppl']:.4f}  fark {diff:+.4f} %  (K-08 FP eşiği: < 0,1 %)")
+        act = pt.get("act")
+        label = f"PyTorch (act {act})" if act else "PyTorch"
+        ok = abs(diff) < 0.1
+        print(f"{label} {pt['ppl']:.4f}  llama.cpp {res['ppl']:.4f}  fark {diff:+.4f} %"
+              f"  (K-08 eşiği: < 0,1 % -> {'tamam' if ok else 'AŞIYOR'})")
+        if not act and gguf_kind(gguf) not in ("F16", "F32", "BF16"):
+            print(f"UYARI: {gguf_kind(gguf)} GGUF düz PyTorch ile karşılaştırıldı; llama.cpp aktivasyonu "
+                  f"kuantize eder. Eşik için eval_ppl.py --act {ACT_FOR.get(gguf_kind(gguf), '?')} sonucunu ver.")
 
 
 if __name__ == "__main__":

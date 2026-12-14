@@ -10,7 +10,12 @@ Kullanım (depo kökünden):
   .venv/bin/python scripts/export/check_gguf_vs_hf.py runs/p01-tq2-lr1e-3/hf \
       runs/p01-tq2-lr1e-3/p01-tq2-lr1e-3-tq2_0.gguf
 
-Çıkış kodu: 0 = bütün tensörler birebir aynı; 1 = fark ya da eksik tensör var.
+Çıkış kodu: 0 = bütün tensörler birebir aynı (ya da --max-mismatch-frac içinde); 1 = fark
+ya da eksik tensör var.
+
+Q4_K QAT: llama-quantize, bazı (aykırı değerli) bloklarda ölçek/min aramasında bizim min-max
+Q4_K'mızdan farklı bir sonuç bulabiliyor. --max-mismatch-frac F, her tensörde farklı eleman
+oranı F'yi aşmadıkça bunu kabul eder; asıl ölçüt PyTorch/llama.cpp PPL farkıdır (≤ %0,1).
 Not: Q8_0/Q4_0/Q4_K (PTQ) dosyalarında fark 0 OLMAZ; orada yuvarlama hatası beklenir.
 Bu betik o biçimlerde farkın büyüklüğünü raporlar ama "kayıpsız" demez.
 """
@@ -74,6 +79,8 @@ def main() -> int:
     p.add_argument("hf_dir", type=Path, help="eğitim sonunda kaydedilen hf/ klasörü")
     p.add_argument("gguf", type=Path, help="llama-quantize çıktısı")
     p.add_argument("--verbose", action="store_true", help="her tensörü ayrı satırda yaz")
+    p.add_argument("--max-mismatch-frac", type=float, default=0.0,
+                   help="tensör başına izin verilen farklı eleman oranı (varsayılan 0: birebir)")
     args = p.parse_args()
 
     import gguf  # llama.cpp/gguf-py (setup.sh ile .venv'e kurulu)
@@ -97,13 +104,15 @@ def main() -> int:
             want = rope_permute(want, heads)
         t = gg[gg_name]
         got = dequantize(t.data, t.tensor_type).astype(np.float32).reshape(want.shape)
-        diff = float(np.abs(got - want).max())
+        absd = np.abs(got - want)
+        diff = float(absd.max())
+        frac = float((absd > 0).mean())
         n_unique = int(np.unique(want).size) if want.ndim == 2 else None
-        rows.append((gg_name, t.tensor_type.name, n_unique, diff))
+        rows.append((gg_name, t.tensor_type.name, n_unique, diff, frac))
 
     # Özet: tipe göre tensör sayısı ve en büyük fark
     by_type: dict[str, list] = {}
-    for name, typ, n_unique, diff in rows:
+    for name, typ, n_unique, diff, _ in rows:
         by_type.setdefault(typ, []).append((name, n_unique, diff))
     print(f"GGUF: {args.gguf}  ({args.gguf.stat().st_size:,} bayt)")
     print(f"hf  : {args.hf_dir}  ({len(hf)} tensör)\n")
@@ -115,22 +124,26 @@ def main() -> int:
 
     if args.verbose:
         print()
-        for name, typ, n_unique, diff in rows:
-            print(f"  {name:32s} {typ:7s} farklı={n_unique if n_unique is not None else '-':>5}  fark={diff:.3g}")
+        for name, typ, n_unique, diff, frac in rows:
+            print(f"  {name:32s} {typ:7s} farklı={n_unique if n_unique is not None else '-':>5}  fark={diff:.3g}  oran={frac:.3g}")
 
     worst = [r for r in rows if r[3] != 0.0]
+    tol = args.max_mismatch_frac
     if worst:
-        ok = False
-        print(f"\nFARK VAR: {len(worst)} tensör. İlk 5:")
-        for name, typ, _, diff in worst[:5]:
-            print(f"  {name}  {typ}  maks. fark {diff:.3g}")
+        over = [r for r in worst if r[4] > tol]
+        ok = not over
+        print(f"\nFARK VAR: {len(worst)} tensör (tolerans: tensör başına farklı eleman oranı ≤ {tol:g}). İlk 5:")
+        for name, typ, _, diff, frac in worst[:5]:
+            print(f"  {name}  {typ}  maks. fark {diff:.3g}  farklı eleman oranı {frac:.3g}"
+                  f"  {'-> tolerans içinde' if frac <= tol else '-> AŞIYOR'}")
     if missing_gg:
         ok = False
         print(f"\nGGUF'ta eksik tensör: {missing_gg[:5]}{' …' if len(missing_gg) > 5 else ''}")
     if extra_gg:
         print(f"\nGGUF'ta beklenmeyen tensör (bilgi): {extra_gg[:5]}")
 
-    print("\nSONUÇ: " + ("BİREBİR AYNI (kayıpsız)" if ok else "FARK VAR / EKSİK"))
+    verdict = ("BİREBİR AYNI (kayıpsız)" if not worst else "TOLERANS İÇİNDE") if ok else "FARK VAR / EKSİK"
+    print("\nSONUÇ: " + verdict)
     return 0 if ok else 1
 
 
