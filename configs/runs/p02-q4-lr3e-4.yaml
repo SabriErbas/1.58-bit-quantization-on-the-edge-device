@@ -1,0 +1,35 @@
+# Üreten: src/bitirme/pipeline.py (commit b0f258c, 2026-12-12 20:29 UTC)
+# Kaynak: configs/runs/iso-q4.yaml -> tarama, lr 3e-4
+run_id: p02-q4-lr3e-4
+model: configs/models/iso-q4.yaml
+seed: 1
+data_seed: 0
+train:
+  tokens: 134217728
+  batch_size: 16
+  grad_accum: 32
+  ctx: 512
+  loader: epoch
+  bos_first: true
+  lr: 0.0003
+  min_lr_ratio: 0.0
+  warmup_tokens: 6815744
+  schedule: wsd
+  wsd_decay_frac: 0.330078125
+  weight_decay: 0.1
+  wd_embedding: false
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16
+  tf32: true
+  compile: true
+eval:
+  every_tokens: 16777216
+  val_tokens: 2097152
+  batch_size: 16
+checkpoint:
+  every_tokens: 16777216
+  at_fracs: []
+log:
+  every_steps: 10
