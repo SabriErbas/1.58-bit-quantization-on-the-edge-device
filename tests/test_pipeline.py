@@ -47,6 +47,19 @@ def test_sweep_cfg_numbers():
     assert c["train"]["lr"] == 1.5e-3 and "init_from" not in c["train"]
 
 
+def test_sweep_cfg_f16_50m():
+    """f16-50m: 4800 adımlık şablonun taraması 480 adım; warmup 24, val/latest 60 adımda bir, düşüş son 160 adım."""
+    from bitirme.train import plan_steps, wsd_decay_start
+    t = load_yaml(ROOT / pl.ARMS["f16-50m"].template)
+    full = plan_steps(t)
+    assert full["total"] == 4800 and full["warmup"] == 240 and wsd_decay_start(full, t["train"]) == 3200
+    assert sorted(full["frac_steps"]) == [1200, 2400, 3200, 3600, 4320]
+    c = pl.sweep_cfg(t, "1e-3", "p04-f16-50m-lr1e-3")
+    sw = plan_steps(c)
+    assert sw["total"] == 480 and sw["warmup"] == 24 and sw["eval_every"] == 60 and sw["ckpt_every"] == 60
+    assert wsd_decay_start(sw, c["train"]) == 320
+
+
 def test_full_and_qat_cfg_pass_check_branch(tmp_path):
     """Tam koşu ve QAT ayarı train.check_branch'ten geçer (LR, program, tohum, mimari aynı)."""
     from bitirme.train import check_branch
@@ -143,6 +156,9 @@ def test_auto_micro_batch():
     assert pl.auto_micro_batch("q4", "NVIDIA A100-SXM4-40GB") == 256
     assert pl.auto_micro_batch("q4", "NVIDIA GeForce RTX 3050 Laptop GPU") is None
     assert pl.auto_micro_batch("q4", None) is None
+    assert pl.auto_micro_batch("f16-50m", "NVIDIA A100-SXM4-40GB") == 128
+    assert pl.auto_micro_batch("f16-50m", "NVIDIA A100-SXM4-80GB") == 256
+    assert pl.auto_micro_batch("q4", "NVIDIA A100-SXM4-80GB") == 256     # 80GB satırı yalnız f16-50m'i değiştirir
     assert all(512 % v == 0 for t in pl.AUTO_MICRO_BATCH.values() for v in t.values())
 
 

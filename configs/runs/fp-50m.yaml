@@ -1,8 +1,11 @@
 ## EĞİTİM İÇİN HİPERPARAMETRELER ##
 
-# ~50 M parametreli FP16 koşusu, Chinchilla bütçesiyle: D = 25 x N (Colab A100, BF16 eğitim; sonra F16 GGUF).
-# N = 49.822.208 (norm'lar dahil) -> 25 x N = 1.245.555.200 token -> 4752 adım x 262.144 = 1.245.708.288 (25,00 x N).
-# Train ayrımı 1,42 milyar token: D tek epoch'ta, tekrarsız karşılanır (~%87'si kullanılır).
+# ~50 M parametreli FP16 kolu (f16-50m), Chinchilla bütçesiyle: D >= 25 x N (Colab A100, BF16 eğitim; sonra F16 GGUF).
+# Bu dosya kolun tam koşu ŞABLONU (pipeline.ARMS["f16-50m"]): akış önce bunun %10'uyla LR taraması
+# yapar (p04-f16-50m-lr<X>, 480 adım), sonra kazanan LR ile tam koşuyu (fp-50m-lr<X>) koşturur.
+# N = 49.822.208 (norm'lar dahil); 25 x N = 1.245.555.200 token. Tarama adımları 10 x 8'e bölünmeli
+# (sweep_cfg) -> 4800 adım x 262.144 = 1.258.291.200 token = 25,26 x N.
+# Train ayrımı 1,42 milyar token (2.781.190 pencere): D tek epoch'ta, tekrarsız karşılanır (2.457.600 pencere).
 # Global batch, ctx, veri sırası ve program biçimi iso kollarıyla aynı.
 # Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
 run_id: fp-50m
@@ -11,18 +14,18 @@ seed: 1                   # init tohumu
 data_seed: 0              # veri sırası tohumu (iso kollarıyla aynı)
 
 train:
-  tokens: 1_245_708_288   # D = 4752 adım x 262.144 token = 25 x N
-  batch_size: 64          # micro-batch; Colab'da GPU'ya göre değişir (A100 40 GB: 128, 80 GB: 256)
+  tokens: 1_258_291_200   # D = 4800 adım x 262.144 token = 25,26 x N
+  batch_size: 64          # micro-batch; Colab'da GPU'ya göre değişir (AUTO_MICRO_BATCH)
   grad_accum: 8           # 64 x 8 = 512 dizi x 512 token = 262.144 token / adım
   ctx: 512
   loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
   bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
-  lr: 1.0e-3              # tepe LR; Kaplan formülü 0,003239 - 0,0001395 ln(47.710.208) = 7,7e-4.
-                          # F16 taramasında (P-01) en iyi değer Kaplan'ın üstünde çıktı; 1e-3 ılımlı bir artış.
+  lr: 1.0e-3              # şablon değeri; akış taramanın kazananıyla değiştirir (full_cfg).
+                          # Kaplan formülü 0,003239 - 0,0001395 ln(47.710.208) = 7,7e-4.
   min_lr_ratio: 0.0       # WSD sonunda LR = 0
-  warmup_tokens: 62_914_560  # 240 adım (~%5, iso kollarıyla aynı oran)
+  warmup_tokens: 62_914_560  # 240 adım (%5, iso kollarıyla aynı oran); taramada 24 adım
   schedule: wsd           # warmup -> sabit -> son 1/3 doğrusal düşüş
-  wsd_decay_frac: 0.33335 # int(4752 x 0,33335) = 1584 adım: düşüş 3168. adımda başlar
+  wsd_decay_frac: 0.3334  # int(4800 x 0,3334) = 1600: düşüş 3200. adımda başlar (taramada 160 / 320)
   weight_decay: 0.1
   wd_embedding: false     # decay yalnız gövdenin 2B matrislerine; norm ve embedding hariç
   beta1: 0.9
@@ -33,14 +36,14 @@ train:
   compile: true
 
 eval:
-  every_tokens: 77_856_768  # 297 adımda bir; 16 ölçüm
+  every_tokens: 78_643_200  # 300 adımda bir; 16 ölçüm
   val_tokens: 2_097_152     # val.bin'in başından 4096 sabit pencere
   batch_size: 64
 
 checkpoint:
   every_tokens: 33_554_432  # latest.pt her 128 adımda
-  # kalıcı: 1188 (D/4), 2376 (D/2), 3168 (sabit faz sonu), 3564 (3D/4); son 4752 = final.pt
-  at_fracs: [0.25, 0.5, 0.6666666666666666, 0.75]
+  # kalıcı: 1200 (D/4), 2400 (D/2), 3200 (sabit faz sonu), 3600 (3D/4), 4320 (0,9); son 4800 = final.pt
+  at_fracs: [0.25, 0.5, 0.6666666666666666, 0.75, 0.9]
 
 log:
   every_steps: 10

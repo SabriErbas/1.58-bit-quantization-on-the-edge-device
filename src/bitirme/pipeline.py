@@ -67,6 +67,9 @@ ARMS: dict[str, Arm] = {
     "q4": Arm("q4", "configs/runs/iso-q4.yaml", "p02-q4", ("5e-4", "8.5e-4", "1.5e-3", "2.5e-3"),
               qat_template="configs/runs/iso-q4k.yaml"),
     "tq2": Arm("tq2", "configs/runs/iso-tq2.yaml", "p01-tq2", ("6e-4", "1e-3", "1.5e-3")),
+    # ~50 M FP16, Chinchilla (25 x N, 4800 adım); iso-byte deneyinin dışında. Izgara Kaplan
+    # değerinin (7,7e-4) çevresi; küçük F16'da kazanan Kaplan'ın ~3 katıydı (P-01), üst uç ona uzanır.
+    "f16-50m": Arm("f16-50m", "configs/runs/fp-50m.yaml", "p04-f16-50m", ("6e-4", "1e-3", "1.5e-3", "2.5e-3")),
 }
 
 SWEEP_DIV = 10          # tarama = tam koşunun 1/10'u (512 adım)
@@ -76,10 +79,13 @@ NICE = (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8)   # önerilen LR'ler bu "güzel" değerle
 
 # GPU adında geçen ad -> kol başına micro-batch (512'yi tam bölmeli). Ölçü: L4'te Q8 128 x 4
 # ~8 GB (12 Ara); Q4 ~1,5x, TQ2 ~2x bellek ister. Bellek yetmezse run_train yarıya indirir.
+# Sıra önemli: ilk eşleşen anahtar (kolu içeren) kullanılır; "80GB" A100 80 GB'ı 40 GB'tan ayırır.
+# f16-50m: dizi başına ~0,15 GB (tahmin: 14 katman x 512 genişlik x 512 ctx) + ~0,8 GB sabit.
 AUTO_MICRO_BATCH = {
-    "L4": {"f16": 128, "q8": 128, "q4": 128, "tq2": 64},
-    "A100": {"f16": 256, "q8": 256, "q4": 256, "tq2": 128},
-    "H100": {"f16": 256, "q8": 256, "q4": 256, "tq2": 128},
+    "80GB": {"f16-50m": 256},
+    "L4": {"f16": 128, "q8": 128, "q4": 128, "tq2": 64, "f16-50m": 64},
+    "A100": {"f16": 256, "q8": 256, "q4": 256, "tq2": 128, "f16-50m": 128},
+    "H100": {"f16": 256, "q8": 256, "q4": 256, "tq2": 128, "f16-50m": 256},
 }
 OOM_PATTERNS = ("OutOfMemoryError", "CUDA out of memory")
 QUIET_ENV = {"USE_TF": "0", "TF_CPP_MIN_LOG_LEVEL": "3", "PYTHONUNBUFFERED": "1",
@@ -580,7 +586,8 @@ def summary(root: str | Path, arm: Arm | str | None = None, *, plot: bool = True
             echo(f"\n== Tarama {a.sweep_prefix}" + (f" | kazanan {dec.best}" + (f" (UÇ: {dec.edge})" if dec.edge else "")
                                                       if dec.best else " | karar yok"))
             echo(sweep_table(sw, dec))
-    full = [p.stem for p in logs if p.stem.startswith("iso-")]
+    bases = tuple({"iso-"} | {load_yaml(resolve(a.template))["run_id"] for a in ARMS.values()})
+    full = [p.stem for p in logs if p.stem.startswith(bases)]
     if full:
         echo(f"\n== Tam ve QAT koşuları\n{'run_id':<24} {'durum':<28} {'lr':>8} {'test PPL':>9} {'süre':>9}  gpu")
         for rid in full:
