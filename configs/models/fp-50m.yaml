@@ -1,0 +1,18 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
+# ~50 M parametreli FP16 model (FineWeb-Edu, vocab 4096; Colab A100). fp-31m'in genişliği (512),
+# derinlik 8 -> 14, bağlı embedding (iso kolları gibi).
+# N = 14 x (4 x 512^2 + 3 x 512 x 1536) + 4096 x 512 = 47.710.208 + 2.097.152 = 49.807.360
+# (bağlı embedding bir kez sayılır, norm'lar hariç). Norm'larla (14 x 1024 + 512) 49.822.208.
+# GGUF F16: 49.807.360 x 2 bayt + norm'lar F32 (14.848 x 4) ~ 99,7 MB.
+# Sözlük boyutu ve BOS/EOS tokenizer'dan gelir.
+
+hidden_size: 512              # token vektörü boyutu (d_model)
+intermediate_size: 1536       # SwiGLU iç genişliği (d_ff / d_model = 3, fp-31m'le aynı)
+num_hidden_layers: 14         # Transformer blok sayısı
+num_attention_heads: 8        # başlık boyutu 64 (512 / 8)
+tie_word_embeddings: true     # giriş ve çıkış embedding'i aynı matris
+init_std: 0.02                # N(0; 0,02)
+scaled_residual_init: true    # o_proj ve down_proj: 0,02 / sqrt(2 x 14) = 0,00378 (GPT-2)
+rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı
+rope_theta: 10000.0           # RoPE (token konumu) frekans tabanı
