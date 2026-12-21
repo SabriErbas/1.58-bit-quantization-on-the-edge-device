@@ -1,0 +1,53 @@
+## EĞİTİM İÇİN HİPERPARAMETRELER ##
+
+# AS2 Ternary QAT — Dal B (ParetoQ 2025 protokolü: bağımsız %10 QAT fazı).
+# iso-p65-f16 koşusunun 4608. adımındaki (0,90T) kontrol noktasından yalnızca model ağırlıkları
+# ve veri yükleyici konumu (pos = 4608 x 512 pencere) alınır; böylece Dal A ve BF16 gövdeyle
+# BİREBİR aynı son %10 (134,2 M) görülmemiş token üzerinde eğitilir.
+#
+# Fark (ParetoQ, Liu et al. 2025, arXiv:2502.02631 & Denetim E6):
+#   - init_reset_opt: true -> BF16'nın eski AdamW momentleri sıfırlanır, adım 0'dan başlar.
+#   - Kendi 512 adımlık bağımsız çizelgesi: 50 adım ısınma -> cosine 0'a, tepe LR = 1,0e-3
+#     (P-01 ternary kazananı; soğuk 0,30x WSD yerine 1.58-bit faz geçiş şokunu toparlar).
+#   - weight_decay: 0.0 (iso-tq2'nin düşüş evresindeki gibi).
+#
+# Dışa aktarma: export_gguf.py runs/<run_id> --format tq2_0
+run_id: a2-tq2-paretoq
+model: configs/models/tq2-64m.yaml
+seed: 1                   # init tohumu (kaynakla aynı)
+data_seed: 0              # veri sırası tohumu (kaynakla aynı)
+
+train:
+  init_from: runs/iso-p65-f16/ckpt_0.90.pt   # ağırlık + veri konumu kaynağı (akış doldurur)
+  init_reset_opt: true    # optimizer sıfırla, bağımsız 512 adımlık QAT çizelgesiyle başlat
+  tokens: 134_217_728     # 512 adım x 262.144 token = kalan son %10 D (0,10T)
+  batch_size: 8           # micro-batch; Colab'da --micro-batch ile artar, global batch aynı
+  grad_accum: 64          # 8 x 64 = 512 dizi x 512 token = 262.144 token / adım
+  ctx: 512
+  loader: epoch           # tek epoch, tekrarsız; kaynağın 4608. adım konumundan sürer
+  bos_first: true         # her pencerenin ilk girdi token'ı BOS
+  lr: 1.0e-3              # P-01 ternary kazananı (bağımsız QAT tepe LR; akış bunu korur)
+  min_lr_ratio: 0.0       # cosine sonunda LR = 0
+  warmup_tokens: 13_107_200  # 50 adım ısınma (~%10; taze AdamW momentleri + ternary şoku için)
+  schedule: cosine        # 50 adım ısınma -> 462 adım cosine 0'a (ParetoQ düzeni)
+  weight_decay: 0.0       # soğuma / QAT fazında WD kapalı (iso-tq2 düşüş evresiyle tutarlı)
+  wd_embedding: false
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16
+  tf32: true
+  compile: true
+
+eval:
+  # Dalda 64 adımda bir (adım 0 dal başı + 64 ... 512 = 9 ölçüm; Dal A ile aynı noktalar).
+  every_tokens: 16_777_216
+  val_tokens: 2_097_152
+  batch_size: 8
+
+checkpoint:
+  every_tokens: 33_554_432  # latest.pt her 128 adımda
+  at_fracs: []
+
+log:
+  every_steps: 10

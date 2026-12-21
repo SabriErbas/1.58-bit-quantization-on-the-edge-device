@@ -252,3 +252,52 @@ def test_branch_compares_global_batch(tmp_path):
     other["train"]["grad_accum"] = 1
     with pytest.raises(ValueError, match="global batch"):
         check_branch(cfg, other)
+
+
+def test_branch_reset_opt_paretoq(tmp_path):
+    """ParetoQ bağımsız QAT dalı (init_reset_opt: true): ağırlık ve veri konumu kaynaktan,
+    optimizer sıfır, adım 0'dan kendi çizelgesiyle koşar ve kesintiden birebir devam eder."""
+    cfg = epoch_cfg(tmp_path)  # 8 adım, ckpt_0.50.pt = 4. adım (tokens_seen = 4 * tps)
+    tps = 4 * 2 * 32
+    train(cfg, tmp_path / "base", tmp_path / "base.jsonl", device="cpu")
+
+    tq_model = tmp_path / "model_tq.yaml"
+    tq_model.write_text(Path(cfg["model"]).read_text() + "quant: ternary\nquant_embedding: true\n")
+    pq = copy.deepcopy(cfg)
+    pq["run_id"], pq["model"] = "pq", str(tq_model)
+    pq["train"].update({
+        "init_from": str(tmp_path / "base" / "ckpt_0.50.pt"),
+        "init_reset_opt": True,
+        "tokens": 4 * tps,          # kalan 4 adım
+        "lr": 2.0e-3,               # kaynaktan farklı LR ve çizelge serbest
+        "schedule": "cosine",
+        "min_lr_ratio": 0.0,
+        "warmup_tokens": 1 * tps,
+        "weight_decay": 0.0,
+    })
+    pq["checkpoint"]["at_fracs"] = []
+    pq["eval"]["every_tokens"] = 2 * tps
+
+    # Kesintisiz vs kesintili devam birebir aynı olmalı
+    hf = train(pq, tmp_path / "pq_a", tmp_path / "pq_a.jsonl", device="cpu")
+    assert (hf / "model.safetensors").exists()
+    train(pq, tmp_path / "pq_b", tmp_path / "pq_b.jsonl", device="cpu", stop_after_steps=2)
+    train(pq, tmp_path / "pq_b", tmp_path / "pq_b.jsonl", device="cpu")
+
+    for kind, key in (("train", "loss"), ("val", "val_loss")):
+        a, b = losses(tmp_path / "pq_a.jsonl", kind, key), losses(tmp_path / "pq_b.jsonl", kind, key)
+        assert [s for s, _ in a] == [s for s, _ in b]
+        assert all(math.isclose(x, y, rel_tol=0, abs_tol=1e-6) for (_, x), (_, y) in zip(a, b)), (a, b)
+
+    recs = [json.loads(line) for line in (tmp_path / "pq_a.jsonl").read_text().splitlines()]
+    assert recs[0]["init_from"]["src_step"] == 4 and recs[0]["init_from"]["reset_opt"] is True
+    assert recs[1]["type"] == "branch" and recs[1]["step"] == 0 and recs[1]["src_step"] == 4
+    assert recs[1]["tokens"] == 4 * tps                    # kaynağın kaldığı görülmemiş token'dan başlar
+    assert recs[2]["type"] == "val" and recs[2]["step"] == 0 and recs[2]["branch_start"]
+    assert recs[-1]["type"] == "end" and recs[-1]["step"] == 4 and recs[-1]["tokens"] == 8 * tps
+
+    # Veri tohumu veya global batch uyuşmazsa yine reddedilir
+    bad = copy.deepcopy(pq)
+    bad["data_seed"] = 99
+    with pytest.raises(ValueError, match="data_seed"):
+        check_branch(cfg, bad)

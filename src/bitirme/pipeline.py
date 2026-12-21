@@ -55,10 +55,17 @@ class LREdgeStop(PipelineError):
 class Arm:
     """Bir deney kolu: tam koşu şablonu, tarama öneki ve varsayılan LR ızgarası."""
     name: str
-    template: str                     # tam koşu şablonu (configs/runs/iso-*.yaml)
-    sweep_prefix: str                 # tarama run_id öneki (mevcut adlarla aynı: Drive'dakiler tanınır)
-    grid: tuple[str, ...]             # varsayılan LR ızgarası
-    qat_template: str | None = None   # varsa tam koşudan sonra 0,90'dan dallanan QAT şablonu
+    template: str                         # tam koşu şablonu (configs/runs/iso-*.yaml)
+    sweep_prefix: str                     # tarama run_id öneki (mevcut adlarla aynı: Drive'dakiler tanınır)
+    grid: tuple[str, ...]                 # varsayılan LR ızgarası
+    qat_template: str | None = None       # varsa tam koşudan sonra 0,90'dan dallanan tek QAT şablonu
+    qat_templates: tuple[str, ...] = ()   # birden çok QAT dalı (ör. p65-f16: WSD devam + ParetoQ reset)
+    sweep_warmup: int | None = None       # taramada sabit ısınma adımı (None -> şablonun 1/10'u)
+
+    def qats(self) -> tuple[str, ...]:
+        out = [self.qat_template] if self.qat_template else []
+        out += [t for t in self.qat_templates if t not in out]
+        return tuple(out)
 
 
 ARMS: dict[str, Arm] = {
@@ -67,9 +74,16 @@ ARMS: dict[str, Arm] = {
     "q4": Arm("q4", "configs/runs/iso-q4.yaml", "p02-q4", ("5e-4", "8.5e-4", "1.5e-3", "2.5e-3"),
               qat_template="configs/runs/iso-q4k.yaml"),
     "tq2": Arm("tq2", "configs/runs/iso-tq2.yaml", "p01-tq2", ("6e-4", "1e-3", "1.5e-3")),
-    # ~50 M FP16, Chinchilla (25 x N, 4800 adım); iso-byte deneyinin dışında. Izgara Kaplan
-    # değerinin (7,7e-4) çevresi; küçük F16'da kazanan Kaplan'ın ~3 katıydı (P-01), üst uç ona uzanır.
-    "f16-50m": Arm("f16-50m", "configs/runs/fp-50m.yaml", "p04-f16-50m", ("6e-4", "1e-3", "1.5e-3", "2.5e-3")),
+    # 64,5 M BF16 (tq2-64m mimarisi): AS1 iso-parameter + AS2 FP gövdesi (SABRI_GOREVLER Madde 1).
+    # Tarama: sabit 128 adım ısınma (Denetim E1), 5 nokta (Kaplan 7,4e-4 .. Bertan adayı 3e-3).
+    # QAT dalları: 0,90T (4608) kaydından (A) standart WSD devam + (B) ParetoQ bağımsız QAT fazı.
+    "p65-f16": Arm("p65-f16", "configs/runs/iso-p65-f16.yaml", "p05-p65-f16",
+                   ("6e-4", "1e-3", "1.5e-3", "2e-3", "3e-3"),
+                   qat_templates=("configs/runs/a2-tq2-qat.yaml", "configs/runs/a2-tq2-paretoq.yaml"),
+                   sweep_warmup=128),
+    # ~50 M FP16, Chinchilla (25 x N, 4800 adım); iso-byte deneyinin dışında. Sabit 128 adım ısınma.
+    "f16-50m": Arm("f16-50m", "configs/runs/fp-50m.yaml", "p04-f16-50m", ("6e-4", "1e-3", "1.5e-3", "2.5e-3"),
+                   sweep_warmup=128),
 }
 
 SWEEP_DIV = 10          # tarama = tam koşunun 1/10'u (512 adım)
@@ -81,11 +95,12 @@ NICE = (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8)   # önerilen LR'ler bu "güzel" değerle
 # ~8 GB (12 Ara); Q4 ~1,5x, TQ2 ~2x bellek ister. Bellek yetmezse run_train yarıya indirir.
 # Sıra önemli: ilk eşleşen anahtar (kolu içeren) kullanılır; "80GB" A100 80 GB'ı 40 GB'tan ayırır.
 # f16-50m: dizi başına ~0,15 GB (tahmin: 14 katman x 512 genişlik x 512 ctx) + ~0,8 GB sabit.
+# p65-f16: tq2-64m mimarisi (8 katman x 768 genişlik); A100 40 GB'ta 128 ~17-19 GB.
 AUTO_MICRO_BATCH = {
-    "80GB": {"f16-50m": 256},
-    "L4": {"f16": 128, "q8": 128, "q4": 128, "tq2": 64, "f16-50m": 64},
-    "A100": {"f16": 256, "q8": 256, "q4": 256, "tq2": 128, "f16-50m": 128},
-    "H100": {"f16": 256, "q8": 256, "q4": 256, "tq2": 128, "f16-50m": 256},
+    "80GB": {"f16-50m": 256, "p65-f16": 256},
+    "L4": {"f16": 128, "q8": 128, "q4": 128, "tq2": 64, "f16-50m": 64, "p65-f16": 64},
+    "A100": {"f16": 256, "q8": 256, "q4": 256, "tq2": 128, "f16-50m": 128, "p65-f16": 128},
+    "H100": {"f16": 256, "q8": 256, "q4": 256, "tq2": 128, "f16-50m": 256, "p65-f16": 256},
 }
 OOM_PATTERNS = ("OutOfMemoryError", "CUDA out of memory")
 QUIET_ENV = {"USE_TF": "0", "TF_CPP_MIN_LOG_LEVEL": "3", "PYTHONUNBUFFERED": "1",
@@ -138,15 +153,20 @@ def global_batch(cfg: dict) -> int:
     return int(cfg["train"]["batch_size"]) * int(cfg["train"]["grad_accum"])
 
 
-def sweep_cfg(template: dict, lr: str, run_id: str) -> dict:
-    """Tarama koşusu: şablonun 1/10'u; warmup oranı ve WSD düşüş oranı korunur (P-01/P-02 kuralı)."""
+def sweep_cfg(template: dict, lr: str, run_id: str, warmup_steps: int | None = None) -> dict:
+    """Tarama koşusu: şablonun 1/10'u; WSD düşüş oranı korunur.
+    warmup_steps verilirse sabit ısınma adımı kullanılır (ör. 128, Denetim E1);
+    verilmezse şablon ısınmasının 1/10'u (eski P-01/P-02 kuralı: 26 adım)."""
     c = copy.deepcopy(template)
     tps = tok_per_step(c)
     steps = int(c["train"]["tokens"]) // tps
     if steps % SWEEP_DIV or (steps // SWEEP_DIV) % SWEEP_EVALS:
         raise ValueError(f"{steps} adım {SWEEP_DIV} x {SWEEP_EVALS}'e bölünmüyor")
     s_steps = steps // SWEEP_DIV
-    warm = round(int(c["train"].get("warmup_tokens", 0)) / tps / SWEEP_DIV)   # 256 / 10 -> 26
+    warm = (int(warmup_steps) if warmup_steps is not None
+            else round(int(c["train"].get("warmup_tokens", 0)) / tps / SWEEP_DIV))
+    if warm < 0 or warm >= s_steps:
+        raise ValueError(f"tarama ısınması ({warm}) [0, {s_steps}) aralığında olmalı")
     every = s_steps // SWEEP_EVALS * tps
     c["run_id"] = run_id
     c["train"].pop("init_from", None)
@@ -165,8 +185,13 @@ def full_cfg(template: dict, lr: str, run_id: str, seed: int) -> dict:
 
 
 def qat_cfg(template: dict, lr: str, run_id: str, seed: int, init_from: Path) -> dict:
-    """QAT dalı: şablon aynen; run_id, LR (kaynakla aynı), tohum ve kaynağın kontrol noktası."""
-    c = full_cfg(template, lr, run_id, seed)
+    """QAT dalı: şablon aynen; run_id, tohum ve kaynağın kontrol noktası.
+    Standart WSD devamında LR kaynaktan alınır (check_branch şartı); bağımsız ParetoQ
+    dalında (init_reset_opt: true) şablonun kendi QAT LR'si korunur."""
+    c = copy.deepcopy(template)
+    c["run_id"], c["seed"] = run_id, int(seed)
+    if not c["train"].get("init_reset_opt"):
+        c["train"]["lr"] = float(lr)
     c["train"]["init_from"] = str(init_from)
     return c
 
@@ -466,7 +491,7 @@ def run_arm(arm: Arm | str, root: str | Path, *, seed: int = 1, grid=None, extra
                 echo(f"[koşacak] {rid} ({'kaldığı yerden: ' + st.describe() if st.state == 'yarım' else 'yeni'})")
                 continue
             echo(f"\n[başlıyor] {rid} (lr {lab})")
-            cfg = sweep_cfg(template, lab, rid)
+            cfg = sweep_cfg(template, lab, rid, warmup_steps=arm.sweep_warmup)
             mb = run_train(write_cfg(root, cfg, f"{arm.template} -> tarama, lr {lab}"), cfg, root, mb,
                            require_gpu=require_gpu, device=device, echo=echo)
     results = {lab: run_status(root, rid) for lab, rid in sweep.items()}
@@ -479,8 +504,9 @@ def run_arm(arm: Arm | str, root: str | Path, *, seed: int = 1, grid=None, extra
             msg += " (tohum 2+ taramayı koşmaz: önce SEED=1 ile çalıştır)"
         if dry_run:
             nxt = [f"tam eğitim {template['run_id']}-lr<kazanan>"]
-            if arm.qat_template and qat:
-                nxt.append(f"QAT dalı {load_yaml(resolve(arm.qat_template))['run_id']}-lr<kazanan>")
+            if qat:
+                for qp in arm.qats():
+                    nxt.append(f"QAT dalı {load_yaml(resolve(qp))['run_id']}-lr<kazanan>")
             echo(f"[karar yok] {msg}\n  tarama bitince (kazanan sarılıysa): {' -> '.join(nxt)} -> PPL")
             return res
         raise PipelineError(msg)
@@ -515,28 +541,36 @@ def run_arm(arm: Arm | str, root: str | Path, *, seed: int = 1, grid=None, extra
                        require_gpu=require_gpu, device=device, echo=echo)
     done = [full_id] if run_status(root, full_id).state == "bitti" else []
 
-    # 3) QAT dalı (q4)
-    if arm.qat_template and qat:
-        qtemplate = load_yaml(resolve(arm.qat_template))
-        qat_id = f"{qtemplate['run_id']}-lr{best}" + (f"-s{seed}" if int(seed) != 1 else "")
-        res["qat"] = qat_id
+    # 3) QAT dalları (q4: Q4_K; p65-f16: WSD devam + ParetoQ bağımsız ternary QAT)
+    qpaths = arm.qats()
+    if qpaths and qat:
+        qat_ids: list[str] = []
         src = root / "runs" / full_id / f"ckpt_{QAT_FRAC:.2f}.pt"
-        qst = run_status(root, qat_id)
-        echo(f"\n-- 3. QAT dalı: {qat_id} ({src.name} kaynağından, lr {best})")
-        if qst.state == "bitti":
-            echo(f"[atlandı] {qat_id}: {qst.describe()}")
-        elif dry_run:
-            echo(f"[koşacak] {qat_id} (tam eğitim bittikten sonra)")
-        elif not done:
-            raise PipelineError(f"{full_id} bitmeden QAT dalı başlamaz")
-        elif not src.exists():
-            raise PipelineError(f"QAT kaynağı yok: {src}")
-        else:
-            cfg = qat_cfg(qtemplate, best, qat_id, seed, src)
-            mb = run_train(write_cfg(root, cfg, f"{arm.qat_template}, kaynak {full_id}"), cfg, root, mb,
-                           require_gpu=require_gpu, device=device, echo=echo)
-        if run_status(root, qat_id).state == "bitti":
-            done.append(qat_id)
+        for idx, qp in enumerate(qpaths, 1):
+            qtemplate = load_yaml(resolve(qp))
+            qat_id = f"{qtemplate['run_id']}-lr{best}" + (f"-s{seed}" if int(seed) != 1 else "")
+            qat_ids.append(qat_id)
+            qst = run_status(root, qat_id)
+            qlr = lr_label(qtemplate["train"]["lr"]) if qtemplate["train"].get("init_reset_opt") else best
+            tag = f"3.{idx}" if len(qpaths) > 1 else "3"
+            mode = ", ParetoQ reset" if qtemplate["train"].get("init_reset_opt") else ""
+            echo(f"\n-- {tag}. QAT dalı: {qat_id} ({src.name} kaynağından, lr {qlr}{mode})")
+            if qst.state == "bitti":
+                echo(f"[atlandı] {qat_id}: {qst.describe()}")
+            elif dry_run:
+                echo(f"[koşacak] {qat_id} (tam eğitim bittikten sonra)")
+            elif not done:
+                raise PipelineError(f"{full_id} bitmeden QAT dalı başlamaz")
+            elif not src.exists():
+                raise PipelineError(f"QAT kaynağı yok: {src}")
+            else:
+                cfg = qat_cfg(qtemplate, best, qat_id, seed, src)
+                mb = run_train(write_cfg(root, cfg, f"{qp}, kaynak {full_id}"), cfg, root, mb,
+                               require_gpu=require_gpu, device=device, echo=echo)
+            if run_status(root, qat_id).state == "bitti":
+                done.append(qat_id)
+        res["qat"] = qat_ids[0]
+        res["qats"] = qat_ids
 
     # 4) PyTorch test perplexity
     if ppl:
@@ -586,7 +620,12 @@ def summary(root: str | Path, arm: Arm | str | None = None, *, plot: bool = True
             echo(f"\n== Tarama {a.sweep_prefix}" + (f" | kazanan {dec.best}" + (f" (UÇ: {dec.edge})" if dec.edge else "")
                                                       if dec.best else " | karar yok"))
             echo(sweep_table(sw, dec))
-    bases = tuple({"iso-"} | {load_yaml(resolve(a.template))["run_id"] for a in ARMS.values()})
+    bases_set = {"iso-"}
+    for a in ARMS.values():
+        bases_set.add(load_yaml(resolve(a.template))["run_id"])
+        for qp in a.qats():
+            bases_set.add(load_yaml(resolve(qp))["run_id"])
+    bases = tuple(bases_set)
     full = [p.stem for p in logs if p.stem.startswith(bases)]
     if full:
         echo(f"\n== Tam ve QAT koşuları\n{'run_id':<24} {'durum':<28} {'lr':>8} {'test PPL':>9} {'süre':>9}  gpu")
@@ -642,15 +681,21 @@ def _plots(root: Path, arm: Arm | None, rows: dict, full: list[str]) -> None:
                     ax.plot(*zip(*v), "-", label=rid)
             ax.set_title("Tam koşular (val)")
         else:
+            plotted_src: set[str] = set()
             for rid in qat:
                 src = next(r for r in read_log(root / "logs" / f"{rid}.jsonl") if r.get("type") == "branch")
                 src_id = src.get("src_run_id")
-                for r, style in ((src_id, "o-"), (rid, "s-")):
-                    v = [(s, x) for s, x in _vals(root, r) if s >= 3430]
+                if src_id and src_id not in plotted_src:
+                    v = [(s, x) for s, x in _vals(root, src_id) if s >= 3430]
                     if v:
-                        ax.plot(*zip(*v), style, ms=3, label=r)
+                        ax.plot(*zip(*v), "o-", ms=3, label=src_id)
+                    plotted_src.add(src_id)
+                offset = int(src.get("src_step", 0)) if src.get("reset_opt") else 0
+                v = [(s + offset, x) for s, x in _vals(root, rid) if s + offset >= 3430]
+                if v:
+                    ax.plot(*zip(*v), "s--" if offset else "s-", ms=3, label=rid)
             ax.axvline(4608, color="gray", lw=0.8, ls=":")
-            ax.set_title("QAT dalı (3430-5120)")
+            ax.set_title("QAT dalları (3430-5120)")
         ax.set_xlabel("adım")
         ax.set_ylabel("val loss")
         ax.grid(alpha=0.3)
@@ -664,8 +709,8 @@ def package(root: str | Path, arm: Arm | str, *, include_hf: bool = False, echo=
     root/paket/<kol>-<zaman>.zip. Yerelde results/ ve configs/runs/ altına dağıtılır."""
     arm, root = _arm(arm), Path(root)
     bases = [arm.sweep_prefix + "-lr", load_yaml(resolve(arm.template))["run_id"]]
-    if arm.qat_template:
-        bases.append(load_yaml(resolve(arm.qat_template))["run_id"])
+    for qp in arm.qats():
+        bases.append(load_yaml(resolve(qp))["run_id"])
     ids = sorted({p.stem for p in (root / "logs").glob("*.jsonl") if p.stem.startswith(tuple(bases))})
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%MZ")
     out = root / "paket" / f"{arm.name}-{stamp}.zip"

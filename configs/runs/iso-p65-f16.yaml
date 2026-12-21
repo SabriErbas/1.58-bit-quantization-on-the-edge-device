@@ -1,0 +1,49 @@
+## EĞİTİM İÇİN HİPERPARAMETRELER ##
+
+# AS1 iso-parameter (A1-P65-F16) ve AS2 FP gövdesi (SABRI_GOREVLER.md Madde 1).
+# Mimari A1-TQ (tq2-64m) ile birebir aynı (64,5 M), BF16 eğitim (kuantizasyon yok).
+# Veri, sıra ve bütçe iso-byte kollarıyla birebir aynı: D = 1,342 B token, 5120 adım.
+# 4608. adımdaki (0,90T) kontrol noktası optimizer durumuyla birlikte kaydedilir ve
+# AS2 ternary QAT dallarına (a2-tq2-qat, a2-tq2-paretoq) kaynak olur.
+#
+# Bu dosya kolun tam koşu ŞABLONU (pipeline.ARMS["p65-f16"]): akış önce 128-adım sabit warmup'lı
+# %10 LR taraması (p05-p65-f16-lr<X>, 512 adım) yapar, sonra kazanan LR ile tam koşuyu çalıştırır.
+# Yollar depo köküne göre; boş bırakılan veri yolları configs/data.yaml'dan gelir.
+run_id: iso-p65-f16
+model: configs/models/iso-p65-f16.yaml
+seed: 1                   # init tohumu (tohum 2 için SEED=2)
+data_seed: 0              # veri sırası tohumu; tüm kollarda ve init tohumlarında aynı
+
+train:
+  tokens: 1_342_177_280   # D = 5120 adım x 262.144 token (iso-byte ile aynı, D/N = 20,8x)
+  batch_size: 8           # micro-batch (RTX 3050 varsayılanı); Colab'da --micro-batch ile artar
+  grad_accum: 64          # 8 x 64 = 512 dizi x 512 token = 262.144 token / adım
+  ctx: 512
+  loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
+  bos_first: true         # her pencerenin ilk girdi token'ı BOS (llama-perplexity de böyle yapar)
+  lr: 1.0e-3              # şablon değeri; akış p05-p65-f16 taramasının kazananıyla değiştirir
+  min_lr_ratio: 0.0       # WSD sonunda LR = 0
+  warmup_tokens: 67_108_864  # 256 adım (%5)
+  schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
+  wsd_decay_frac: 0.330078125  # = 1690 / 5120: düşüş 3430. adımda başlar
+  weight_decay: 0.1
+  wd_embedding: false     # decay yalnız gövdenin 2B matrislerine; norm ve embedding hariç
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16             # BF16 autocast; FP32 master ağırlık ve Adam durumu
+  tf32: true
+  compile: true
+
+eval:
+  every_tokens: 67_108_864  # 256 adımda bir; 20 ölçüm
+  val_tokens: 2_097_152     # val.bin'in başından 4096 sabit pencere
+  batch_size: 8
+
+checkpoint:
+  every_tokens: 33_554_432  # latest.pt her 128 adımda
+  # kalıcı: 1280 (D/4), 2560 (D/2), 3430 (sabit faz sonu), 3840 (3D/4), 4608 (AS2 0,90T kaynağı)
+  at_fracs: [0.25, 0.5, 0.669921875, 0.75, 0.9]
+
+log:
+  every_steps: 10

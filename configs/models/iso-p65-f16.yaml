@@ -1,0 +1,18 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
+# ~64,5 M parametreli FP16/BF16 model: AS1 iso-parameter (A1-P65-F16) ve AS2 FP gövdesi.
+# Mimari configs/models/tq2-64m.yaml ile BİREBİR aynıdır (yalnız kuantizasyon yok):
+#   - AS1 iso-param kontrolü: bu modelden PTQ ile Q8_0 ve Q4_0 çıkarılır, iso-tq2 ile kıyaslanır.
+#   - AS2 gövdesi: 4608. adımdaki (0,90T) kontrol noktasından ternary QAT dalları açılır.
+# Parametre: toplam 64.500.480 = doğrusal 61.341.696 + bağlı embedding 3.145.728 + norm 13.056.
+# GGUF F16 boyutu ≈ 129,1 MB. Boyutlar 256'nın katı (PLAN B-2). Sözlük ve BOS/EOS tokenizer'dan.
+
+hidden_size: 768              # d_model, token vektörü boyutu (tq2-64m ile aynı)
+intermediate_size: 2304       # d_ff (SwiGLU), hidden_size'ın 3 katı
+num_hidden_layers: 8          # Transformer blok sayısı
+num_attention_heads: 12       # başlık boyutu 64 (768 / 12)
+tie_word_embeddings: true     # giriş embedding'i ve çıkış katmanı aynı matris
+rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı
+rope_theta: 10000.0           # RoPE (token konumu) frekans tabanı
+init_std: 0.02                # başlangıç ağırlıkları N(0; 0,02)
+scaled_residual_init: true    # o_proj ve down_proj için 0,02 / sqrt(2 * katman) (GPT-2 düzeni)

@@ -48,16 +48,45 @@ def test_sweep_cfg_numbers():
 
 
 def test_sweep_cfg_f16_50m():
-    """f16-50m: 4800 adımlık şablonun taraması 480 adım; warmup 24, val/latest 60 adımda bir, düşüş son 160 adım."""
+    """f16-50m: 4800 adımlık şablonun taraması 480 adım; varsayılan 24, kol ayarıyla sabit 128 adım ısınma."""
     from bitirme.train import plan_steps, wsd_decay_start
-    t = load_yaml(ROOT / pl.ARMS["f16-50m"].template)
+    arm = pl.ARMS["f16-50m"]
+    t = load_yaml(ROOT / arm.template)
     full = plan_steps(t)
     assert full["total"] == 4800 and full["warmup"] == 240 and wsd_decay_start(full, t["train"]) == 3200
     assert sorted(full["frac_steps"]) == [1200, 2400, 3200, 3600, 4320]
-    c = pl.sweep_cfg(t, "1e-3", "p04-f16-50m-lr1e-3")
+    c_def = pl.sweep_cfg(t, "1e-3", "p04-f16-50m-lr1e-3")
+    sw_def = plan_steps(c_def)
+    assert sw_def["total"] == 480 and sw_def["warmup"] == 24 and sw_def["eval_every"] == 60
+    c = pl.sweep_cfg(t, "1e-3", "p04-f16-50m-lr1e-3", warmup_steps=arm.sweep_warmup)
     sw = plan_steps(c)
-    assert sw["total"] == 480 and sw["warmup"] == 24 and sw["eval_every"] == 60 and sw["ckpt_every"] == 60
+    assert sw["total"] == 480 and sw["warmup"] == 128 and sw["eval_every"] == 60 and sw["ckpt_every"] == 60
     assert wsd_decay_start(sw, c["train"]) == 320
+
+
+def test_p65_f16_plan_and_branches(tmp_path):
+    """p65-f16 (64,5M iso-param + AS2): 128-adım tarama, 5120 adım BF16, 2 ternary QAT dalı."""
+    from bitirme.train import check_branch, plan_steps, wsd_decay_start
+    arm = pl.ARMS["p65-f16"]
+    assert arm.sweep_warmup == 128 and arm.grid == ("6e-4", "1e-3", "1.5e-3", "2e-3", "3e-3")
+    assert len(arm.qats()) == 2
+    t = load_yaml(ROOT / arm.template)
+    full_plan = plan_steps(t)
+    assert full_plan["total"] == 5120 and full_plan["warmup"] == 256 and 4608 in full_plan["frac_steps"]
+    sw = plan_steps(pl.sweep_cfg(t, "1.5e-3", "p05-p65-f16-lr1.5e-3", warmup_steps=arm.sweep_warmup))
+    assert sw["total"] == 512 and sw["warmup"] == 128 and sw["eval_every"] == 64
+    assert wsd_decay_start(sw, t["train"]) == 343
+
+    full = pl.full_cfg(t, "1.5e-3", "iso-p65-f16-lr1.5e-3", 1)
+    # Dal A: standart WSD devam -> LR gövdeden alınır
+    qa = pl.qat_cfg(load_yaml(ROOT / arm.qats()[0]), "1.5e-3", "a2-tq2-qat-lr1.5e-3", 1, tmp_path / "ckpt_0.90.pt")
+    assert qa["train"]["lr"] == 1.5e-3 and not qa["train"].get("init_reset_opt")
+    check_branch(full, qa)
+    # Dal B: ParetoQ reset -> kendi ternary LR'sini (1e-3) ve 512 adımlık cosine programını korur
+    qb = pl.qat_cfg(load_yaml(ROOT / arm.qats()[1]), "1.5e-3", "a2-tq2-paretoq-lr1.5e-3", 1, tmp_path / "ckpt_0.90.pt")
+    assert qb["train"]["lr"] == 1.0e-3 and qb["train"]["init_reset_opt"] is True
+    assert plan_steps(qb)["total"] == 512 and plan_steps(qb)["warmup"] == 50
+    check_branch(full, qb)
 
 
 def test_full_and_qat_cfg_pass_check_branch(tmp_path):
@@ -158,7 +187,11 @@ def test_auto_micro_batch():
     assert pl.auto_micro_batch("q4", None) is None
     assert pl.auto_micro_batch("f16-50m", "NVIDIA A100-SXM4-40GB") == 128
     assert pl.auto_micro_batch("f16-50m", "NVIDIA A100-SXM4-80GB") == 256
-    assert pl.auto_micro_batch("q4", "NVIDIA A100-SXM4-80GB") == 256     # 80GB satırı yalnız f16-50m'i değiştirir
+    assert pl.auto_micro_batch("p65-f16", "NVIDIA L4") == 64
+    assert pl.auto_micro_batch("p65-f16", "NVIDIA A100-SXM4-40GB") == 128
+    assert pl.auto_micro_batch("p65-f16", "NVIDIA A100-SXM4-80GB") == 256
+    assert pl.auto_micro_batch("p65-f16", "NVIDIA H100 80GB HBM3") == 256
+    assert pl.auto_micro_batch("q4", "NVIDIA A100-SXM4-80GB") == 256     # 80GB satırı yalnız büyük modelleri değiştirir
     assert all(512 % v == 0 for t in pl.AUTO_MICRO_BATCH.values() for v in t.values())
 
 
@@ -238,3 +271,39 @@ def test_end_to_end_tiny(tmp_path):
     import zipfile
     names = zipfile.ZipFile(z).namelist()
     assert "logs/iso-tinyk-lr3e-3.jsonl" in names and "configs/p0x-tiny-lr1e0.yaml" in names
+
+
+@pytest.mark.skipif(not TOKENIZER.exists(), reason="tokenizer/ yok")
+def test_end_to_end_multi_qat_and_fixed_warmup(tmp_path):
+    """Senaryo 3 uçtan uca: sabit warmup'lı tarama -> tam eğitim -> 2 QAT dalı (WSD + ParetoQ reset) -> özet/paket."""
+    base_arm = tiny_arm(tmp_path)
+    tps = 4 * 32
+    # İkinci QAT dalı: ParetoQ reset, ternary, 8 adım (kalan %10 = 72..80)
+    (tmp_path / "mtq.yaml").write_text(
+        "hidden_size: 256\nintermediate_size: 256\nnum_hidden_layers: 1\nnum_attention_heads: 4\n"
+        "quant: ternary\nquant_embedding: true\n")
+    pq = load_yaml(Path(base_arm.qat_template))
+    pq["run_id"], pq["model"] = "a2-tinypq", str(tmp_path / "mtq.yaml")
+    pq["train"].update({"init_reset_opt": True, "tokens": 8 * tps, "lr": 1e-3,
+                        "schedule": "cosine", "warmup_tokens": 2 * tps, "weight_decay": 0.0})
+    pq["checkpoint"]["at_fracs"] = []
+    (tmp_path / "pq.yaml").write_text(yaml.safe_dump(pq))
+    arm = pl.Arm("tiny2", base_arm.template, "p0y-tiny2", ("1e-5", "3e-3", "1"),
+                 qat_templates=(base_arm.qat_template, str(tmp_path / "pq.yaml")),
+                 sweep_warmup=3)
+    root = tmp_path / "drive2"
+    out: list[str] = []
+    r = pl.run_arm(arm, root, device="cpu", ppl=False, echo=out.append)
+    assert r["best_lr"] == "3e-3"
+    assert r["qats"] == ["iso-tinyk-lr3e-3", "a2-tinypq-lr3e-3"]
+    # Tarama sabit warmup=3 adımı kullanmış olmalı
+    sw_meta = pl.read_log(root / "logs" / "p0y-tiny2-lr3e-3.jsonl")[0]
+    assert sw_meta["plan"]["warmup"] == 3
+    # ParetoQ dalı kendi LR'sini (1e-3) koruyup step 0->8 koşmuş olmalı
+    pq_recs = pl.read_log(root / "logs" / "a2-tinypq-lr3e-3.jsonl")
+    assert pq_recs[0]["cfg"]["train"]["lr"] == 1e-3 and pq_recs[1]["reset_opt"] is True
+    assert pq_recs[-1]["type"] == "end" and pq_recs[-1]["step"] == 8 and pq_recs[-1]["tokens"] == 80 * tps
+    # Paket her iki QAT dalını da içerir
+    import zipfile
+    names = zipfile.ZipFile(pl.package(root, arm, echo=out.append)).namelist()
+    assert "logs/iso-tinyk-lr3e-3.jsonl" in names and "logs/a2-tinypq-lr3e-3.jsonl" in names

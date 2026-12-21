@@ -14,11 +14,14 @@ Log: results/logs/<run_id>.jsonl (her satır bir JSON kaydı; "type" alanı: met
 
 Devam: aynı komut tekrar çalıştırılınca latest.pt varsa oradan devam eder.
 
-Dallanma (G-13): train.init_from başka bir koşunun kontrol noktasını gösterirse
-(ör. runs/iso-q4/ckpt_0.90.pt) ve bu koşunun latest.pt'si yoksa, model, optimizer,
-veri yükleyici, RNG ve adım oradan alınır; eğitim aynı LR programıyla o adımdan
-devam eder. Model ayarı farklı olabilir (ör. quant: q4k), ama mimari ve eğitim
-programı aynı olmalı (check_branch). Sonraki kesintilerde normal devam (latest.pt) kullanılır.
+Dallanma (G-13 / AS2): train.init_from başka bir koşunun kontrol noktasını gösterirse
+(ör. runs/iso-q4/ckpt_0.90.pt) ve bu koşunun latest.pt'si yoksa:
+  - Varsayılan (init_reset_opt kapalı): model, optimizer, veri yükleyici, RNG ve adım oradan
+    alınır; eğitim aynı LR programıyla o adımdan devam eder (mimari ve program aynı olmalı).
+  - Bağımsız QAT fazı (init_reset_opt: true, ParetoQ 2025): yalnızca model ağırlıkları ve veri
+    yükleyici konumu (pos) alınır — böylece dal tam olarak kalan görülmemiş token'ları görür —
+    ama AdamW optimizer sıfırlanır ve dal kendi bağımsız LR çizelgesiyle adım 0'dan başlar.
+Sonraki kesintilerde her iki kipte de normal devam (latest.pt) kullanılır.
 Dallanmanın ilk başlatılışında, ilk adımdan önce bir val kaydı yazılır ("branch_start": true):
 QAT dalında bu, eğitimsiz kuantize modelin kaybıdır (kaynağın aynı adımdaki val'iyle karşılaştırılır).
 Devam ettirilen koşu kesintisiz koşuyla aynı batch'leri görür ve aynı eğriyi verir
@@ -202,6 +205,7 @@ def save_checkpoint(path: Path, model, opt, step: int, loader: TokenWindowLoader
 
 # Dallanmada kaynak koşuyla aynı olması gereken eğitim ayarları (G-13). batch_size ve
 # grad_accum tek tek değil, çarpımları (global batch) karşılaştırılır: micro-batch donanım ayarı.
+BRANCH_DATA_KEYS = ("ctx", "loader", "bos_first")
 BRANCH_KEYS = ("tokens", "ctx", "loader", "bos_first", "lr", "min_lr_ratio",
                "warmup_tokens", "schedule", "wsd_decay_frac", "weight_decay", "wd_off_at_decay",
                "wd_embedding", "beta1", "beta2", "grad_clip")
@@ -217,12 +221,15 @@ def check_global_batch(src_tr: dict, tr: dict, what: str) -> None:
 
 
 def check_branch(src_cfg: dict, cfg: dict) -> None:
-    """Dallanılan koşu ile yeni koşunun programı ve mimarisi aynı mı; değilse hata."""
+    """Dallanılan koşu ile yeni koşunun mimari ve (kipte göre) programı aynı mı; değilse hata.
+    init_reset_opt: true ise bağımsız QAT fazıdır: mimari, veri/batch ve tohumlar aynı olmalı,
+    ama LR / çizelge / adım sayısı / weight_decay bağımsız olabilir."""
     diffs = []
     a, b = src_cfg.get("train", {}), cfg["train"]
     if global_batch(a) != global_batch(b):
         diffs.append(f"global batch (batch_size x grad_accum): {global_batch(a)} != {global_batch(b)}")
-    for k in BRANCH_KEYS:
+    keys = BRANCH_DATA_KEYS if b.get("init_reset_opt") else BRANCH_KEYS
+    for k in keys:
         if a.get(k) != b.get(k):
             diffs.append(f"train.{k}: {a.get(k)!r} != {b.get(k)!r}")
     for k in ("seed", "data_seed"):
@@ -316,22 +323,30 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
         ckpt = resolve(tr["init_from"])
         if not ckpt.exists():
             raise FileNotFoundError(f"init_from bulunamadı: {ckpt}")
+    reset_opt = bool(tr.get("init_reset_opt", False))
     if ckpt is not None:
         st = torch.load(ckpt, map_location=device, weights_only=False)
         if fresh:                          # dallanma: kaynağın ayarlarıyla uyum kontrolü
             check_branch(st["run_cfg"], cfg)
             branched = {"from": str(tr["init_from"]), "src_run_id": st["run_cfg"].get("run_id"),
-                        "step": st["step"]}
+                        "step": 0 if reset_opt else st["step"],
+                        **({"src_step": st["step"], "reset_opt": True} if reset_opt else {})}
         else:                              # devam: micro-batch değişebilir, global batch değişemez
             check_global_batch(st["run_cfg"]["train"], tr, f"{ckpt} ile devam")
         model.load_state_dict(st["model"])
-        opt.load_state_dict(st["optimizer"])
+        if not (fresh and reset_opt):
+            opt.load_state_dict(st["optimizer"])
         loader.load_state_dict(st["loader"])
         # map_location=device RNG durumlarını da GPU'ya taşır; set_rng_state CPU ByteTensor ister.
         torch.set_rng_state(st["torch_rng"].cpu())
         if st["cuda_rng"] is not None and torch.cuda.is_available():
             torch.cuda.set_rng_state_all([s.cpu() for s in st["cuda_rng"]])
-        step = st["step"]
+        step = 0 if (fresh and reset_opt) else st["step"]
+        if fresh and reset_opt and isinstance(loader, EpochWindowLoader):
+            need = -(-tr["tokens"] // tr["ctx"])
+            if loader.pos + need > loader.n_windows:
+                raise ValueError(f"{train_bin}: dallanma sonrası {loader.n_windows - loader.pos:,} pencere kaldı, "
+                                 f"T={tr['tokens']:,} için {need:,} gerekiyor (tek epoch, tekrar yok)")
         if not fresh:
             truncate_log(log_path, step)
 

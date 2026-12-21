@@ -1,0 +1,48 @@
+## EĞİTİM İÇİN HİPERPARAMETRELER ##
+
+# AS2 Ternary QAT — Dal A (Standart WSD devamı, iso-q4k ile birebir aynı protokol).
+# iso-p65-f16 koşusunun 4608. adımındaki (0,90T) kontrol noktasından dallanır; model, AdamW
+# optimizer durumu, veri yükleyici ve kalan WSD LR programı (0,303 x peak -> 0) devralınır,
+# son 512 adım (0,10T) ternary QAT (tq2-64m: BitLinear + TernaryEmbedding, STE) ile tamamlanır.
+#
+# Bu dosya şablondur (pipeline.ARMS["p65-f16"]): akış run_id, lr ve init_from'u kaynağa göre yazar.
+# Dışa aktarma: export_gguf.py runs/<run_id> --format tq2_0
+run_id: a2-tq2-qat
+model: configs/models/tq2-64m.yaml
+seed: 1                   # init tohumu (kaynakla aynı)
+data_seed: 0              # veri sırası tohumu (kaynakla aynı)
+
+train:
+  init_from: runs/iso-p65-f16/ckpt_0.90.pt   # dallanma kaynağı (akış doldurur)
+  tokens: 1_342_177_280   # D = 5120 adım x 262.144 token (4608 -> 5120 = son 512 adım)
+  batch_size: 8           # micro-batch; Colab'da --micro-batch ile artar, global batch aynı
+  grad_accum: 64          # 8 x 64 = 512 dizi x 512 token = 262.144 token / adım
+  ctx: 512
+  loader: epoch           # tek epoch, tekrarsız; sabit permütasyon (data_seed)
+  bos_first: true         # her pencerenin ilk girdi token'ı BOS
+  lr: 1.0e-3              # kaynakla aynı olmalı (akış kaynağın kazanan LR'sini yazar)
+  min_lr_ratio: 0.0       # WSD sonunda LR = 0
+  warmup_tokens: 67_108_864  # 256 adım (kaynakla aynı program)
+  schedule: wsd           # warmup -> sabit -> son %33 doğrusal düşüş
+  wsd_decay_frac: 0.330078125  # = 1690 / 5120
+  weight_decay: 0.1
+  wd_embedding: false
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16
+  tf32: true
+  compile: true
+
+eval:
+  # Dalda 64 adımda bir (4608 dal başı + 4672 ... 5120 = 9 ölçüm).
+  every_tokens: 16_777_216
+  val_tokens: 2_097_152
+  batch_size: 8
+
+checkpoint:
+  every_tokens: 33_554_432  # latest.pt her 128 adımda
+  at_fracs: [0.25, 0.5, 0.669921875, 0.75, 0.9]
+
+log:
+  every_steps: 10
