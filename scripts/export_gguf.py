@@ -199,7 +199,7 @@ def main() -> None:
     ok &= check_size(out, hf, args.format)
     if args.format in LOSSLESS:
         kind = qat_kind(run_dir)
-        if kind == LOSSLESS[args.format] or (args.format == "tq2_0" and kind is None):
+        if kind == LOSSLESS[args.format]:
             ok &= check_lossless(out, hf, MISMATCH_TOL[args.format])
         else:
             print(f"  kayıpsız: atlandı (model {kind or 'düz'} eğitilmiş; {args.format} PTQ, fark beklenir)")

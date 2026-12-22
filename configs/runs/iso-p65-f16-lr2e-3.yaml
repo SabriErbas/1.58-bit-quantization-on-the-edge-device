@@ -1,0 +1,40 @@
+# Üreten: src/bitirme/pipeline.py (commit 44391d7, 2026-12-21 19:15 UTC)
+# Kaynak: configs/runs/iso-p65-f16.yaml, P-0x kazananı lr 2e-3
+run_id: iso-p65-f16-lr2e-3
+model: configs/models/iso-p65-f16.yaml
+seed: 1
+data_seed: 0
+train:
+  tokens: 1342177280
+  batch_size: 8
+  grad_accum: 64
+  ctx: 512
+  loader: epoch
+  bos_first: true
+  lr: 0.002
+  min_lr_ratio: 0.0
+  warmup_tokens: 67108864
+  schedule: wsd
+  wsd_decay_frac: 0.330078125
+  weight_decay: 0.1
+  wd_embedding: false
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16
+  tf32: true
+  compile: true
+eval:
+  every_tokens: 67108864
+  val_tokens: 2097152
+  batch_size: 8
+checkpoint:
+  every_tokens: 33554432
+  at_fracs:
+  - 0.25
+  - 0.5
+  - 0.669921875
+  - 0.75
+  - 0.9
+log:
+  every_steps: 10

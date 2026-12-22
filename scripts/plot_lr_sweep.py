@@ -16,6 +16,7 @@ from matplotlib.ticker import FixedLocator, NullLocator
 
 KOK = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOK / "src"))
+from bitirme.pipeline import lr_label  # noqa: E402
 from bitirme.train import wsd_decay_start  # noqa: E402
 # Sıralı mavi rampa (250..700 basamakları; LR küçükten büyüğe açıktan koyuya). n seri için
 # eşit aralıklı n basamak seçilir; 4 ve 5 seri beyaz zeminde --ordinal ile doğrulandı.
@@ -41,8 +42,7 @@ def oku(yol: pathlib.Path) -> dict:
 
 
 def lr_yazi(lr: float) -> str:
-    m, u = f"{lr:.0e}".split("e")
-    return f"{m.replace('.', ',')}e{int(u)}"
+    return lr_label(lr).replace(".", ",")
 
 
 def main() -> None:
@@ -110,7 +110,7 @@ def main() -> None:
     fig.savefig(out, dpi=160, facecolor="white")
     print(out)
     for k in kosular:
-        print(f"lr {k['lr']:.0e}  son val {k['val'][-1][1]:.4f}" + ("" if k["bitti"] else "  (bitmedi)"))
+        print(f"lr {lr_yazi(k['lr']):<7s}  son val {k['val'][-1][1]:.4f}" + ("" if k["bitti"] else "  (bitmedi)"))
 
 
 if __name__ == "__main__":
