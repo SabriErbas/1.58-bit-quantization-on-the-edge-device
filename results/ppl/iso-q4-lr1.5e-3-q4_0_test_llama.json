@@ -1,0 +1,19 @@
+{
+  "engine": "llama.cpp",
+  "ppl": 13.8908,
+  "ppl_err": 0.03,
+  "n_chunks": 5620,
+  "n_ctx": 512,
+  "model": "/home/bertan/1.58-bit-quantization-on-the-edge-device/runs/iso-q4-lr1.5e-3/iso-q4-lr1.5e-3-q4_0.gguf",
+  "gguf_bytes": 16646432,
+  "elapsed_s": 501.38,
+  "cmd": [
+    "-m",
+    "/home/bertan/1.58-bit-quantization-on-the-edge-device/runs/iso-q4-lr1.5e-3/iso-q4-lr1.5e-3-q4_0.gguf",
+    "-f",
+    "/home/bertan/1.58-bit-quantization-on-the-edge-device/data/fineweb/splits/test.txt",
+    "-c",
+    "512",
+    "--no-escape"
+  ]
+}

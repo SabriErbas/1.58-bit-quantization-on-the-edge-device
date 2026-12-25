@@ -1,0 +1,14 @@
+{
+  "ppl": 13.304554404187163,
+  "nll_mean": 2.5881064130147937,
+  "n_chunks": 5620,
+  "n_scored": 1433100,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/home/bertan/1.58-bit-quantization-on-the-edge-device/runs/iso-q4-lr1.5e-3/hf",
+  "split": "test",
+  "elapsed_s": 118.87,
+  "device": "cuda",
+  "act": "q8_0"
+}
