@@ -1,0 +1,15 @@
+date_utc: 2026-12-26T15:16:29Z
+host: raspi-a
+arch: aarch64
+kernel: Linux raspi-a 6.18.50+rpt-rpi-v8 #1 SMP PREEMPT Debian 1:6.18.50-1+rpt1 (2026-09-11) aarch64 GNU/Linux
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+VERSION_ID="13"
+model: models/iso-p65-f16-lr2e-3-q8_0.gguf
+model_bytes: 68666656
+model_sha256: e6187680d5d356d51e0ec0851bc2bb0923d41c2cbf5e5126f84f6b7e92b28240
+llama_bin: /home/raspi-a/llama.cpp-b12004/build/bin
+load_mode: auto
+llama_version: version: 0.8.0-dev (build 12004, commit 3c809f4)
+               total        used        free      shared  buff/cache   available
+Mem:             954         147         250           3         617         807
+Swap:           2047           0        2047

@@ -1,0 +1,2 @@
+Maximum resident set size (kbytes): 32616
+returncode: 0
