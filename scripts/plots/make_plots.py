@@ -130,34 +130,38 @@ def plot_iso_byte_pareto(runs: dict[str, dict]) -> Path:
     ax1.set_xticks(range(len(arms)))
     ax1.set_xticklabels([a[0] for a in arms])
     ax1.set_ylim(0.95, 1.27)
-    ax1.set_ylabel("Test bits-per-byte (bpb)  ↓ daha iyi")
+    ax1.set_ylabel("Test bits-per-byte (bpb, llama.cpp)  ↓ daha iyi")
     ax1.set_title("AS1 İso-byte (~16,6 MB, D = 1,34B token)", loc="left", fontsize=11, fontweight="bold")
-    ax1.text(0.0, -0.19, "* Taralı çubuklar: PTQ öncesi ham BF16 PyTorch (GGUF PTQ bekleniyor)",
-             transform=ax1.transAxes, fontsize=8, color="#555555")
+    if any(hatches):
+        ax1.text(0.0, -0.19, "* Taralı çubuklar: PTQ öncesi ham BF16 PyTorch (GGUF PTQ bekleniyor)",
+                 transform=ax1.transAxes, fontsize=8, color="#555555")
 
     # Sağ panel: Parametre (M) vs bpb — iso-byte eğrisi + 64,5M iso-param kontrolü
     iso_pts = [
-        ("F16", "iso-f16-lr3e-3", "F16", False),
-        ("Q8_0*", "iso-q8", "Q8_0", True),
-        ("Q4_0*", "iso-q4-lr1.5e-3", "Q4_0", True),
-        ("Q4_K", "iso-q4k-lr1.5e-3", "Q4_K", False),
-        ("TQ2_0", "iso-tq2", "TQ2_0", False),
+        ("F16", "iso-f16-lr3e-3", "F16"),
+        ("Q8_0", "iso-q8", "Q8_0"),
+        ("Q4_0", "iso-q4-lr1.5e-3", "Q4_0"),
+        ("Q4_K", "iso-q4k-lr1.5e-3", "Q4_K"),
+        ("TQ2_0", "iso-tq2", "TQ2_0"),
     ]
     px, py = [], []
-    for name, rid, fmt, is_raw in iso_pts:
+    for name, rid, fmt in iso_pts:
         if rid not in runs:
             continue
         r = runs[rid]
         n_m = float(r["param_toplam"]) / 1e6
-        bp = fval(r, "bpb_llama") or fval(r, "bpb_pt")
+        bp_ll = fval(r, "bpb_llama")
+        bp = bp_ll or fval(r, "bpb_pt")
+        is_raw = bp_ll is None
         if bp is None:
             continue
+        lbl = f"{name}*" if is_raw else name
         px.append(n_m)
         py.append(bp)
         ax2.scatter(n_m, bp, s=85, color=COLORS[fmt], marker="o" if not is_raw else "D",
                     alpha=0.6 if is_raw else 1.0, edgecolor="white", linewidth=1.2, zorder=4)
-        dy = 0.012 if name not in ("Q4_0*",) else -0.020
-        ax2.annotate(name, (n_m, bp), xytext=(0, 8 if dy > 0 else -14), textcoords="offset points",
+        offset = (0, 9) if name != "Q4_K" else (0, -14)
+        ax2.annotate(lbl, (n_m, bp), xytext=offset, textcoords="offset points",
                      ha="center", fontsize=8.5, color="#222222", fontweight="bold")
     ax2.plot(px, py, color="#94a3b8", linewidth=1.3, linestyle="--", zorder=2, label="İso-byte (~16,6 MB)")
 
