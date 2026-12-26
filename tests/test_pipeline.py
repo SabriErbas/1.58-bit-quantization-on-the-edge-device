@@ -65,11 +65,11 @@ def test_sweep_cfg_f16_50m():
 
 
 def test_p65_f16_plan_and_branches(tmp_path):
-    """p65-f16 (64,5M iso-param + AS2): 128-adım tarama, 5120 adım BF16, 2 ternary QAT dalı."""
+    """p65-f16 (64,5M iso-param + AS2): 128-adım tarama, 5120 adım BF16, 3 QAT dalı (WSD TQ2, ParetoQ TQ2, Q4_K)."""
     from bitirme.train import check_branch, plan_steps, wsd_decay_start
     arm = pl.ARMS["p65-f16"]
     assert arm.sweep_warmup == 128 and arm.grid == ("6e-4", "1e-3", "1.5e-3", "2e-3", "3e-3")
-    assert len(arm.qats()) == 2
+    assert len(arm.qats()) == 3
     t = load_yaml(ROOT / arm.template)
     full_plan = plan_steps(t)
     assert full_plan["total"] == 5120 and full_plan["warmup"] == 256 and 4608 in full_plan["frac_steps"]
@@ -77,16 +77,34 @@ def test_p65_f16_plan_and_branches(tmp_path):
     assert sw["total"] == 512 and sw["warmup"] == 128 and sw["eval_every"] == 64
     assert wsd_decay_start(sw, t["train"]) == 343
 
-    full = pl.full_cfg(t, "1.5e-3", "iso-p65-f16-lr1.5e-3", 1)
+    full = pl.full_cfg(t, "2e-3", "iso-p65-f16-lr2e-3", 1)
     # Dal A: standart WSD devam -> LR gövdeden alınır
-    qa = pl.qat_cfg(load_yaml(ROOT / arm.qats()[0]), "1.5e-3", "a2-tq2-qat-lr1.5e-3", 1, tmp_path / "ckpt_0.90.pt")
-    assert qa["train"]["lr"] == 1.5e-3 and not qa["train"].get("init_reset_opt")
+    qa = pl.qat_cfg(load_yaml(ROOT / arm.qats()[0]), "2e-3", "a2-tq2-qat-lr2e-3", 1, tmp_path / "ckpt_0.90.pt")
+    assert qa["train"]["lr"] == 2.0e-3 and not qa["train"].get("init_reset_opt")
     check_branch(full, qa)
     # Dal B: ParetoQ reset -> kendi ternary LR'sini (1e-3) ve 512 adımlık cosine programını korur
-    qb = pl.qat_cfg(load_yaml(ROOT / arm.qats()[1]), "1.5e-3", "a2-tq2-paretoq-lr1.5e-3", 1, tmp_path / "ckpt_0.90.pt")
+    qb = pl.qat_cfg(load_yaml(ROOT / arm.qats()[1]), "2e-3", "a2-tq2-paretoq-lr2e-3", 1, tmp_path / "ckpt_0.90.pt")
     assert qb["train"]["lr"] == 1.0e-3 and qb["train"]["init_reset_opt"] is True
     assert plan_steps(qb)["total"] == 512 and plan_steps(qb)["warmup"] == 50
     check_branch(full, qb)
+    # Dal C: 64,5M Q4_K QAT -> standart WSD devam, iso-q4k ile birebir protokol
+    qc = pl.qat_cfg(load_yaml(ROOT / arm.qats()[2]), "2e-3", "iso-p65-q4k-lr2e-3", 1, tmp_path / "ckpt_0.90.pt")
+    assert qc["train"]["lr"] == 2.0e-3 and not qc["train"].get("init_reset_opt")
+    check_branch(full, qc)
+
+
+def test_parse_queue_and_repo_sweep_fallback(tmp_path):
+    assert pl.parse_queue("", "q8", 2) == [("q8", 2)]
+    assert pl.parse_queue("p65-f16:1, f16:2, tq2:2", "q8", 1) == [("p65-f16", 1), ("f16", 2), ("tq2", 2)]
+    with pytest.raises(ValueError):
+        pl.parse_queue("olmayan:1", "q8", 1)
+    # Repo results/logs/ üzerinden tohum 2 kuru koşusu Drive boşken de kazanan LR'yi bulmalı
+    if (ROOT / "results" / "logs" / "p01-tq2-lr1e-3.jsonl").exists():
+        for arm_name, want_lr in (("f16", "3e-3"), ("q8", "1e-3"), ("tq2", "1e-3"), ("p65-f16", "2e-3")):
+            out = []
+            r = pl.run_arm(arm_name, tmp_path / f"d_{arm_name}", seed=2, dry_run=True,
+                           sweep_fallback=ROOT / "results", echo=out.append)
+            assert r["best_lr"] == want_lr
 
 
 def test_full_and_qat_cfg_pass_check_branch(tmp_path):

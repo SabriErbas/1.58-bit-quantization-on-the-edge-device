@@ -1,0 +1,21 @@
+## MİMARİ İLE İLGİLİ PARAMETRELER ##
+
+# ~64,5 M parametreli Q4_K QAT modeli: AS1 iso-parameter 5. kol (iso-p65-f16 ile birebir mimari).
+# iso-p65-f16 koşusunun 4608. adımındaki (0,90T) kontrol noktasından dallanıp son 512 adım Q4_K QAT
+# ile eğitilir (iso-byte'taki iso-q4k koluyla birebir simetrik yöntem).
+# Parametre: toplam 64.500.480 = doğrusal 61.341.696 + bağlı embedding 3.145.728 + norm 13.056.
+# GGUF Q4_K boyutu ≈ 36,42 MB. Boyutlar 256'nın katı (PLAN B-2).
+
+hidden_size: 768              # d_model, token vektörü boyutu (iso-p65-f16 ile birebir)
+intermediate_size: 2304       # d_ff (SwiGLU), hidden_size'ın 3 katı
+num_hidden_layers: 8          # Transformer blok sayısı
+num_attention_heads: 12       # başlık boyutu 64 (768 / 12)
+tie_word_embeddings: true     # giriş embedding'i ve çıkış katmanı aynı matris
+rms_norm_eps: 1.0e-5          # RMSNorm'da sıfıra bölmeyi önleyen küçük sayı
+rope_theta: 10000.0           # RoPE (token konumu) frekans tabanı
+init_std: 0.02                # başlangıç ağırlıkları N(0; 0,02)
+scaled_residual_init: true    # o_proj ve down_proj için 0,02 / sqrt(2 * katman) (GPT-2 düzeni)
+
+## KUANTİZASYON (Q4_K QAT, G-13) ##
+quant: q4k                    # llama.cpp Q4_K (256'lık süper blok, 32'lik grup, 6 bit ölçek)
+quant_embedding: true         # bağlı embedding + lm_head da Q4_K

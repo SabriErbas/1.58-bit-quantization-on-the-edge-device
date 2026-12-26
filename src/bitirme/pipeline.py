@@ -76,10 +76,12 @@ ARMS: dict[str, Arm] = {
     "tq2": Arm("tq2", "configs/runs/iso-tq2.yaml", "p01-tq2", ("6e-4", "1e-3", "1.5e-3")),
     # 64,5 M BF16 (tq2-64m mimarisi): AS1 iso-parameter + AS2 FP gövdesi (SABRI_GOREVLER Madde 1).
     # Tarama: sabit 128 adım ısınma (Denetim E1), 5 nokta (Kaplan 7,4e-4 .. Bertan adayı 3e-3).
-    # QAT dalları: 0,90T (4608) kaydından (A) standart WSD devam + (B) ParetoQ bağımsız QAT fazı.
+    # QAT dalları: 0,90T (4608) kaydından (A) standart WSD ternary + (B) ParetoQ ternary + (C) Q4_K QAT.
     "p65-f16": Arm("p65-f16", "configs/runs/iso-p65-f16.yaml", "p05-p65-f16",
                    ("6e-4", "1e-3", "1.5e-3", "2e-3", "3e-3"),
-                   qat_templates=("configs/runs/a2-tq2-qat.yaml", "configs/runs/a2-tq2-paretoq.yaml"),
+                   qat_templates=("configs/runs/a2-tq2-qat.yaml",
+                                  "configs/runs/a2-tq2-paretoq.yaml",
+                                  "configs/runs/iso-p65-q4k.yaml"),
                    sweep_warmup=128),
     # ~50 M FP16, Chinchilla (25 x N, 4800 adım); iso-byte deneyinin dışında. Sabit 128 adım ısınma.
     "f16-50m": Arm("f16-50m", "configs/runs/fp-50m.yaml", "p04-f16-50m", ("6e-4", "1e-3", "1.5e-3", "2.5e-3"),
@@ -453,18 +455,52 @@ def _arm(arm: Arm | str) -> Arm:
     return ARMS[arm]
 
 
+def parse_queue(spec: str | None, fallback_arm: str, fallback_seed: int = 1) -> list[tuple[str, int]]:
+    """'p65-f16:1, f16:2, q8:2' biçimindeki seri koşu listesini [(kol, tohum), ...] yapar.
+    Boş bırakılırsa [(fallback_arm, int(fallback_seed))] döner."""
+    if not spec or not spec.strip():
+        _arm(fallback_arm)
+        return [(fallback_arm, int(fallback_seed))]
+    out: list[tuple[str, int]] = []
+    for raw in re.split(r"[,;\s]+", spec.strip()):
+        tok = raw.strip()
+        if not tok:
+            continue
+        if ":" in tok:
+            name, s_str = tok.split(":", 1)
+            seed = int(s_str)
+        else:
+            name, seed = tok, int(fallback_seed)
+        _arm(name)
+        if seed < 1:
+            raise ValueError(f"tohum >= 1 olmalı: {tok!r}")
+        out.append((name, seed))
+    return out
+
+
+def _sweep_status(root: Path, run_id: str, fallback: Path | None) -> RunStatus:
+    st = run_status(root, run_id)
+    if st.state != "bitti" and fallback is not None:
+        fb = run_status(fallback, run_id)
+        if fb.state == "bitti":
+            return fb
+    return st
+
+
 def run_arm(arm: Arm | str, root: str | Path, *, seed: int = 1, grid=None, extra=None, full: bool = True,
             qat: bool = True, micro_batch: int = 0, require_gpu: str | None = None, device: str | None = None,
             dry_run: bool = False, ppl: bool = True, ppl_chunks: int | None = None, ppl_batch: int = 32,
-            echo=print) -> dict:
+            sweep_fallback: str | Path | None = None, echo=print) -> dict:
     """Bir kolun bütün akışı. Her çağrı kaldığı yerden sürer: biten koşular atlanır, yarım
     kalanlar latest.pt'den devam eder. dry_run=True: hiçbir şey koşturmadan yapılacakları yazar.
 
     grid: boşsa kolun varsayılan ızgarası; extra: uç uyarısından sonra eklenen LR'ler.
     micro_batch: 0 -> GPU'ya göre otomatik (tabloda yoksa config'teki değer).
+    sweep_fallback: Drive'da bulunmayan tarama logları için yedek dizin (ör. repo results/).
     """
     arm = _arm(arm)
     root = Path(root)
+    fb_root = Path(sweep_fallback) if sweep_fallback else None
     if not dry_run:
         for sub in ("runs", "logs", "configs", "ppl"):
             (root / sub).mkdir(parents=True, exist_ok=True)
@@ -483,7 +519,7 @@ def run_arm(arm: Arm | str, root: str | Path, *, seed: int = 1, grid=None, extra
     echo(f"\n-- 1. LR taraması ({arm.sweep_prefix}, {len(labels)} koşu)")
     if int(seed) == 1:
         for lab, rid in sweep.items():
-            st = run_status(root, rid)
+            st = _sweep_status(root, rid, fb_root)
             if st.state == "bitti":
                 echo(f"[atlandı] {rid}: {st.describe()}")
                 continue
@@ -494,7 +530,7 @@ def run_arm(arm: Arm | str, root: str | Path, *, seed: int = 1, grid=None, extra
             cfg = sweep_cfg(template, lab, rid, warmup_steps=arm.sweep_warmup)
             mb = run_train(write_cfg(root, cfg, f"{arm.template} -> tarama, lr {lab}"), cfg, root, mb,
                            require_gpu=require_gpu, device=device, echo=echo)
-    results = {lab: run_status(root, rid) for lab, rid in sweep.items()}
+    results = {lab: _sweep_status(root, rid, fb_root) for lab, rid in sweep.items()}
     dec = decide(results)
     echo(sweep_table(results, dec))
     res["sweep"] = {lab: st.last_val for lab, st in results.items()}
