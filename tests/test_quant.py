@@ -164,3 +164,15 @@ def test_saved_hf_matches_ternary_forward(tmp_path, tied):
     w = loaded.model.layers[0].self_attn.q_proj.weight
     assert torch.unique(w).numel() <= 3
     assert torch.unique(loaded.model.embed_tokens.weight).numel() <= 3
+
+
+def test_ternary_integer_codes_match_fp32_threshold():
+    """Eşik seçimi γ_fp32 ile yapılmalı (torch.compile tutarlılığı), çıktı ölçeği γ_fp16 kalmalı."""
+    torch.manual_seed(7)
+    w = torch.randn(128, 128) * 0.05
+    g32 = w.abs().mean().clamp_min(1e-5)
+    g16 = g32.to(torch.float16).float().clamp_min(1e-5)
+    q = ternary_quantize(w)
+    want_codes = torch.clamp(torch.round(w / g32), -1, 1)
+    assert torch.equal(torch.sign(q), want_codes)
+    assert torch.equal(q, want_codes * g16)

@@ -41,10 +41,20 @@ def absmean_scale(w: torch.Tensor) -> torch.Tensor:
 
 
 def ternary_quantize(w: torch.Tensor) -> torch.Tensor:
-    """W_q = clip(round(W/γ), -1, 1) · γ; gradyansız, fp32."""
+    """W_q = clip(round(W / γ_fp32), -1, 1) · γ_fp16; gradyansız, fp32.
+
+    Neden bölmede γ_fp32, çarpmada γ_fp16?
+    torch.compile (Inductor) fp32 -> fp16 -> fp32 dönüşümünü gereksiz görüp silerek
+    eğitim boyunca tamsayı eşiklerini γ_fp32 üzerinden seçer. Eager dışa aktarmada
+    bölme γ_fp16 ile yapılırsa eşik kayar ve ±0,5·γ sınırında biriken ağırlıklar
+    eğitim sonrasında ters döner (0 <-> ±1). Bölmede γ_fp32 kullanmak tamsayı kararını
+    derlenmiş eğitimle birebir korur; çarpmadaki γ_fp16 ise TQ2_0 aktarımını kayıpsız tutar.
+    """
     with torch.no_grad():
-        g = absmean_scale(w)
-        return torch.clamp(torch.round(w.detach().float() / g), -1, 1) * g
+        wf = w.detach().float()
+        g_div = wf.abs().mean().clamp_min(EPS)
+        g_out = g_div.to(torch.float16).float().clamp_min(EPS)
+        return torch.clamp(torch.round(wf / g_div), -1, 1) * g_out
 
 
 def ternary_ste(w: torch.Tensor) -> torch.Tensor:
