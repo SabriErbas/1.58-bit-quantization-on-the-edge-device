@@ -1,0 +1,21 @@
+{
+  "engine": "llama.cpp",
+  "ppl": 11.8471,
+  "ppl_err": 0.02495,
+  "n_chunks": 5620,
+  "n_ctx": 512,
+  "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/iso-p65-f16-lr2e-3-s2/iso-p65-f16-lr2e-3-s2-q4_k.gguf",
+  "gguf_bytes": 36422944,
+  "elapsed_s": 1343.83,
+  "cmd": [
+    "-m",
+    "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/iso-p65-f16-lr2e-3-s2/iso-p65-f16-lr2e-3-s2-q4_k.gguf",
+    "-f",
+    "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/data/fineweb/splits/test.txt",
+    "-c",
+    "512",
+    "--no-escape",
+    "-t",
+    "4"
+  ]
+}

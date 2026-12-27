@@ -1,0 +1,14 @@
+{
+  "ppl": 15.263825126062308,
+  "nll_mean": 2.725485658014406,
+  "n_chunks": 5620,
+  "n_scored": 1433100,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/iso-q8-lr1e-3-s2/hf",
+  "split": "test",
+  "elapsed_s": 75.79,
+  "device": "cuda",
+  "act": "q8_0"
+}

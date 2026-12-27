@@ -1,12 +1,12 @@
 {
   "engine": "llama.cpp",
-  "ppl": 15.0598,
-  "ppl_err": 0.03331,
+  "ppl": 14.8562,
+  "ppl_err": 0.03222,
   "n_chunks": 5620,
   "n_ctx": 512,
   "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/a2-tq2-qat-lr2e-3/a2-tq2-qat-lr2e-3-tq2_0.gguf",
   "gguf_bytes": 16774432,
-  "elapsed_s": 1339.52,
+  "elapsed_s": 968.69,
   "cmd": [
     "-m",
     "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/a2-tq2-qat-lr2e-3/a2-tq2-qat-lr2e-3-tq2_0.gguf",
@@ -16,6 +16,6 @@
     "512",
     "--no-escape",
     "-t",
-    "4"
+    "6"
   ]
 }

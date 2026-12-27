@@ -1,14 +1,14 @@
 {
-  "ppl": 15.045974820478818,
-  "nll_mean": 2.711110501633959,
+  "ppl": 14.837315605542202,
+  "nll_mean": 2.6971453322624184,
   "n_chunks": 5620,
   "n_scored": 1433100,
   "n_ctx": 512,
   "first": 256,
   "engine": "pytorch",
-  "model": "/content/drive/MyDrive/bitirme/runs/a2-tq2-qat-lr2e-3/hf",
+  "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/a2-tq2-qat-lr2e-3/hf",
   "split": "test",
-  "elapsed_s": 27.17,
+  "elapsed_s": 146.65,
   "device": "cuda",
   "act": null
 }

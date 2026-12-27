@@ -31,24 +31,35 @@ from bitirme.gguf_load import load_gguf  # noqa: E402
 
 OUT_DIR = ROOT / "results" / "benchmarks"
 
-# Varsayılan değerlendirme listesi (AS1 iso-byte + AS1 iso-param + AS2 QAT dalları)
+# Varsayılan değerlendirme listesi (AS1 iso-byte + AS1 iso-param + AS2 QAT dalları, 2 tohum)
 DEFAULT_GGUFS = [
     # AS1 iso-byte (~16,6 MB)
     "runs/iso-f16-lr3e-3/iso-f16-lr3e-3-f16.gguf",
+    "runs/iso-f16-lr3e-3-s2/iso-f16-lr3e-3-s2-f16.gguf",
     "runs/iso-q8/iso-q8-q8_0.gguf",
+    "runs/iso-q8-lr1e-3-s2/iso-q8-lr1e-3-s2-q8_0.gguf",
     "runs/iso-q4-lr1.5e-3/iso-q4-lr1.5e-3-q4_0.gguf",
     "runs/iso-q4-lr1.5e-3-s2/iso-q4-lr1.5e-3-s2-q4_0.gguf",
     "runs/iso-q4k-lr1.5e-3/iso-q4k-lr1.5e-3-q4_k.gguf",
     "runs/iso-q4k-lr1.5e-3-s2/iso-q4k-lr1.5e-3-s2-q4_k.gguf",
     "runs/iso-tq2/iso-tq2-tq2_0.gguf",
+    "runs/iso-tq2-lr1e-3-s2/iso-tq2-lr1e-3-s2-tq2_0.gguf",
     # AS1 iso-param (64,5 M)
     "runs/iso-p65-f16-lr2e-3/iso-p65-f16-lr2e-3-f16.gguf",
+    "runs/iso-p65-f16-lr2e-3-s2/iso-p65-f16-lr2e-3-s2-f16.gguf",
     "runs/iso-p65-f16-lr2e-3/iso-p65-f16-lr2e-3-q8_0.gguf",
+    "runs/iso-p65-f16-lr2e-3-s2/iso-p65-f16-lr2e-3-s2-q8_0.gguf",
     "runs/iso-p65-f16-lr2e-3/iso-p65-f16-lr2e-3-q4_0.gguf",
+    "runs/iso-p65-f16-lr2e-3-s2/iso-p65-f16-lr2e-3-s2-q4_0.gguf",
     "runs/iso-p65-f16-lr2e-3/iso-p65-f16-lr2e-3-q4_k.gguf",
+    "runs/iso-p65-f16-lr2e-3-s2/iso-p65-f16-lr2e-3-s2-q4_k.gguf",
+    "runs/iso-p65-q4k-lr2e-3/iso-p65-q4k-lr2e-3-q4_k.gguf",
+    "runs/iso-p65-q4k-lr2e-3-s2/iso-p65-q4k-lr2e-3-s2-q4_k.gguf",
     # AS2 QAT dalları (64,5 M TQ2_0)
     "runs/a2-tq2-qat-lr2e-3/a2-tq2-qat-lr2e-3-tq2_0.gguf",
+    "runs/a2-tq2-qat-lr2e-3-s2/a2-tq2-qat-lr2e-3-s2-tq2_0.gguf",
     "runs/a2-tq2-paretoq-lr2e-3/a2-tq2-paretoq-lr2e-3-tq2_0.gguf",
+    "runs/a2-tq2-paretoq-lr2e-3-s2/a2-tq2-paretoq-lr2e-3-s2-tq2_0.gguf",
 ]
 
 

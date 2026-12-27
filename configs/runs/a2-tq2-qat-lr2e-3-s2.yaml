@@ -1,0 +1,41 @@
+# Üreten: src/bitirme/pipeline.py (commit 6724f16, 2026-12-26 20:14 UTC)
+# Kaynak: configs/runs/a2-tq2-qat.yaml, kaynak iso-p65-f16-lr2e-3-s2
+run_id: a2-tq2-qat-lr2e-3-s2
+model: configs/models/tq2-64m.yaml
+seed: 2
+data_seed: 0
+train:
+  init_from: /content/drive/MyDrive/bitirme/runs/iso-p65-f16-lr2e-3-s2/ckpt_0.90.pt
+  tokens: 1342177280
+  batch_size: 8
+  grad_accum: 64
+  ctx: 512
+  loader: epoch
+  bos_first: true
+  lr: 0.002
+  min_lr_ratio: 0.0
+  warmup_tokens: 67108864
+  schedule: wsd
+  wsd_decay_frac: 0.330078125
+  weight_decay: 0.1
+  wd_embedding: false
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  dtype: bf16
+  tf32: true
+  compile: true
+eval:
+  every_tokens: 16777216
+  val_tokens: 2097152
+  batch_size: 8
+checkpoint:
+  every_tokens: 33554432
+  at_fracs:
+  - 0.25
+  - 0.5
+  - 0.669921875
+  - 0.75
+  - 0.9
+log:
+  every_steps: 10

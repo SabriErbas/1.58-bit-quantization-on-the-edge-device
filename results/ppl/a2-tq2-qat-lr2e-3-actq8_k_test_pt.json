@@ -1,6 +1,6 @@
 {
-  "ppl": 15.059027533968175,
-  "nll_mean": 2.7119776475091584,
+  "ppl": 14.855563672898255,
+  "nll_mean": 2.6983744531895115,
   "n_chunks": 5620,
   "n_scored": 1433100,
   "n_ctx": 512,
@@ -8,7 +8,7 @@
   "engine": "pytorch",
   "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/a2-tq2-qat-lr2e-3/hf",
   "split": "test",
-  "elapsed_s": 170.34,
+  "elapsed_s": 182.67,
   "device": "cuda",
   "act": "q8_k"
 }

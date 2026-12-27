@@ -1,0 +1,14 @@
+{
+  "ppl": 16.871057555855838,
+  "nll_mean": 2.8255995831440597,
+  "n_chunks": 5620,
+  "n_scored": 1433100,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/content/drive/MyDrive/bitirme/runs/iso-f16-lr3e-3-s2/hf",
+  "split": "test",
+  "elapsed_s": 5.99,
+  "device": "cuda",
+  "act": null
+}

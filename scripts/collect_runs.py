@@ -36,6 +36,7 @@ RTX3050_TFLOPS = {
     "iso-q4k.yaml": 8.8,
     "tq2-64m.yaml": 9.3,
     "iso-p65-f16.yaml": 9.3,
+    "iso-p65-q4k.yaml": 9.3,
     "fp-50m.yaml": 9.0,
 }
 
@@ -77,6 +78,8 @@ def classify(run_id: str, model_name: str) -> tuple[str, str]:
         return "M1-ref", "F16"
     if run_id.startswith("iso-p65-f16"):
         return "AS1-iso-param", "F16"
+    if run_id.startswith("iso-p65-q4k"):
+        return "AS1-iso-param", "Q4_K"
     if run_id.startswith("a2-tq2-paretoq"):
         return "AS2-QAT-ParetoQ", "TQ2_0"
     if run_id.startswith("a2-tq2-qat"):

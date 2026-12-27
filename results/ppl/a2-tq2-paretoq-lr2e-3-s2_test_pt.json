@@ -1,0 +1,14 @@
+{
+  "ppl": 14.405722354919739,
+  "nll_mean": 2.667625513403461,
+  "n_chunks": 5620,
+  "n_scored": 1433100,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/home/sabri/Masa\u00fcst\u00fc/1.58-bit-quantization-on-the-edge-device/runs/a2-tq2-paretoq-lr2e-3-s2/hf",
+  "split": "test",
+  "elapsed_s": 146.55,
+  "device": "cuda",
+  "act": null
+}
