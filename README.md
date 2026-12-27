@@ -69,15 +69,21 @@ python scripts/eval_ppl.py runs/fp-ref/hf                     # PyTorch perplexi
 python scripts/llama_ppl.py runs/fp-ref/fp-ref-f16.gguf \
     --compare results/ppl/fp-ref_test_pt.json                 # llama.cpp perplexity + fark
 python scripts/pipeline.py q4 --root ~/kol-q4 --dry-run       # bir kolun bütün akışı (Colab defteriyle aynı)
-python -m pytest tests                                        # birim testleri
+python scripts/eval_benchmarks.py --all --only-missing        # Paket B + SciQ GPU benchmark (GGUF -> GPU)
+python scripts/collect_runs.py                                # results/runs.csv özet tablosu
+python scripts/plots/make_plots.py                            # 6 tez grafiği (results/figures/01-06)
+python -m pytest tests                                        # 88 birim testi
 ```
 
 | Yer | Git'e girer mi | İçerik |
 |---|---|---|
-| `src/bitirme/` | **evet** | `model.py` (Llama kurma, HF kaydı), `data.py` (veri yükleyici), `train.py` (eğitim döngüsü), `eval.py` (perplexity, val loss), `quant.py` (ternary ve Q4_K QAT), `pipeline.py` (tarama → tam eğitim → QAT → PPL akışı; Colab defteri bunu çağırır) |
+| `src/bitirme/` | **evet** | `model.py` (Llama kurma, HF kaydı), `data.py` (veri yükleyici), `train.py` (eğitim döngüsü), `eval.py` (perplexity, val loss), `quant.py` (ternary ve Q4_K QAT + `q8_k`/`q8_0` aktivasyon kancaları), `pipeline.py` (tarama → tam eğitim → QAT → PPL akışı; Colab defteri bunu çağırır), `gguf_load.py` (GGUF → PyTorch kayıpsız yükleyici), `benchmarks.py` (Paket B + SciQ görevleri) |
 | `configs/models/`, `configs/runs/` | **evet** | model boyutları ve koşu ayarları (bütün sayılar token cinsinden) |
 | `results/logs/<run_id>.jsonl` | **evet** | eğitim logu (adım, token, loss, val loss, LR, süre, bellek) |
-| `results/ppl/*.json` | **evet** | perplexity sonuçları |
+| `results/ppl/*.json` | **evet** | PyTorch, aktivasyonlu PyTorch ve `llama.cpp` perplexity sonuçları |
+| `results/benchmarks/` | **evet** | Paket B + SciQ sonuç JSON'ları ve `summary.csv` (24 model) |
+| `results/device/raspi-a/` | **evet** | Raspberry Pi 3 B+ `llama-bench` hız, tepe RAM ve termal kayıtları (`scripts/bench_device.sh`) |
+| `results/runs.csv`, `results/figures/` | **evet** | 2 tohumlu toplu sonuç tablosu ve 6 tez grafiği |
 | `runs/<run_id>/` | hayır | kontrol noktaları (`latest.pt`, `ckpt_0.90.pt`, `final.pt`), `hf/`, GGUF |
 
 - **Perplexity pencerelemesi** iki tarafta aynıdır: test token'ları 512'lik örtüşmeyen
@@ -87,6 +93,10 @@ python -m pytest tests                                        # birim testleri
   devam ettirilen koşu kesintisiz koşuyla aynı eğriyi verir (`tests/test_train.py`).
 - **Aktarım sınaması:** `python scripts/export/check_tq_roundtrip.py` üç değerli ağırlıkların
   TQ2_0/TQ1_0'a kayıpsız gittiğini ve hiçbir tensörün başka tipe düşmediğini doğrular.
+- **`torch.compile` ternary ölçek kuralı (D-23):** `ternary_quantize()` içinde tamsayı eşik bölmesi
+  FP32 ölçekle (`g_div`, derlenmiş eğitimle birebir uyumlu), çıkış çarpması ise FP16 ölçekle (`g_out`,
+  `TQ2_0` için bit-bazında kayıpsız) yapılır; böylece eager `save_hf()` sırasında eşik kayıp ağırlık
+  ters dönmesi yaşanmaz (`tests/test_quant.py`).
 
 ## Google Colab ile eğitim
 
@@ -94,8 +104,8 @@ python -m pytest tests                                        # birim testleri
 
 [`colab_train.ipynb`](colab_train.ipynb) ince bir defterdir: kodu bu repodan çeker, akışın bütün
 kararları [`src/bitirme/pipeline.py`](src/bitirme/pipeline.py)'dedir. Bu yüzden akıştaki bir
-değişiklik **main'e pushlanmadan** Colab'a yansımaz. 1. hücrede bir **kol** (`f16`/`q8`/`q4`/`tq2`)
-seçilip *Runtime → Run all* denir:
+değişiklik **main'e pushlanmadan** Colab'a yansımaz. 1. hücrede tek kol (`f16`/`q8`/`q4`/`tq2`/`p65-f16`)
+ya da `KOSU_LISTESI` ile seri kuyruk (ör. `"p65-f16:1, f16:2, q8:2, tq2:2, p65-f16:2"`) seçilip *Runtime → Run all* denir:
 
 1. **LR taraması:** tam koşunun %10'u (512 adım, warmup 26, aynı WSD oranları, 64 adımda bir val);
    ayar şablondan türetilir (`configs/runs/iso-<kol>.yaml`) ve repodaki `p01-*`/`p02-*` dosyalarıyla
