@@ -21,6 +21,11 @@ Dallanma (G-13 / AS2): train.init_from başka bir koşunun kontrol noktasını g
   - Bağımsız QAT fazı (init_reset_opt: true, ParetoQ 2025): yalnızca model ağırlıkları ve veri
     yükleyici konumu (pos) alınır — böylece dal tam olarak kalan görülmemiş token'ları görür —
     ama AdamW optimizer sıfırlanır ve dal kendi bağımsız LR çizelgesiyle adım 0'dan başlar.
+  - Kısaltılmış koşu (init_shorten: true, E-A veri ölçeklemesi): varsayılan kip gibi her şey
+    kaynaktan alınır, ama toplam token (tokens) ve WSD düşüşünün başladığı nokta
+    (wsd_decay_start_tokens) farklı olabilir. Kaynak kayıt WSD'nin sabit evresinde olmalı ve
+    yeni koşunun düşüşü tam o adımda başlamalı: böylece dal, aynı ısınma ve sabit evreyle daha
+    az token'da biten bir koşunun birebir aynısıdır (ilk S adımı ortak, ardından kendi düşüşü).
 Sonraki kesintilerde her iki kipte de normal devam (latest.pt) kullanılır.
 Dallanmanın ilk başlatılışında, ilk adımdan önce bir val kaydı yazılır ("branch_start": true):
 QAT dalında bu, eğitimsiz kuantize modelin kaybıdır (kaynağın aynı adımdaki val'iyle karşılaştırılır).
@@ -138,7 +143,19 @@ def lr_at(step: int, plan: dict, tr: dict) -> float:
 
 
 def wsd_decay_start(plan: dict, tr: dict) -> int:
-    """WSD'de doğrusal düşüşün başladığı adım (iso-byte: 3430)."""
+    """WSD'de doğrusal düşüşün başladığı adım (iso-byte: 3430).
+
+    wsd_decay_start_tokens verilirse düşüş o token sayısında başlar (kısaltılmış koşular, E-A);
+    verilmezse son wsd_decay_frac kısmında."""
+    if tr.get("wsd_decay_start_tokens") is not None:
+        tok = int(tr["wsd_decay_start_tokens"])
+        if tok % plan["tok_per_step"]:
+            raise ValueError(f"wsd_decay_start_tokens={tok} adım başına token sayısının "
+                             f"({plan['tok_per_step']}) katı değil")
+        start = tok // plan["tok_per_step"]
+        if not 0 < start < plan["total"]:
+            raise ValueError(f"wsd_decay_start_tokens {start}. adıma denk geliyor; 1..{plan['total'] - 1} olmalı")
+        return start
     return plan["total"] - int(plan["total"] * float(tr.get("wsd_decay_frac", 0.2)))
 
 
@@ -207,8 +224,10 @@ def save_checkpoint(path: Path, model, opt, step: int, loader: TokenWindowLoader
 # grad_accum tek tek değil, çarpımları (global batch) karşılaştırılır: micro-batch donanım ayarı.
 BRANCH_DATA_KEYS = ("ctx", "loader", "bos_first")
 BRANCH_KEYS = ("tokens", "ctx", "loader", "bos_first", "lr", "min_lr_ratio",
-               "warmup_tokens", "schedule", "wsd_decay_frac", "weight_decay", "wd_off_at_decay",
-               "wd_embedding", "beta1", "beta2", "grad_clip")
+               "warmup_tokens", "schedule", "wsd_decay_frac", "wsd_decay_start_tokens", "weight_decay",
+               "wd_off_at_decay", "wd_embedding", "beta1", "beta2", "grad_clip")
+# init_shorten: true kipinde kaynaktan farklı olabilecekler (koşunun uzunluğu ve düşüşün yeri)
+SHORTEN_FREE_KEYS = ("tokens", "wsd_decay_frac", "wsd_decay_start_tokens")
 MODEL_QUANT_KEYS = ("quant", "act_bits", "quant_embedding")
 
 
@@ -220,15 +239,26 @@ def check_global_batch(src_tr: dict, tr: dict, what: str) -> None:
                          f"{src_tr.get('ctx')}, şimdiki {global_batch(tr)} x {tr.get('ctx')}")
 
 
-def check_branch(src_cfg: dict, cfg: dict) -> None:
+def check_branch(src_cfg: dict, cfg: dict, src_step: int | None = None) -> None:
     """Dallanılan koşu ile yeni koşunun mimari ve (kipte göre) programı aynı mı; değilse hata.
     init_reset_opt: true ise bağımsız QAT fazıdır: mimari, veri/batch ve tohumlar aynı olmalı,
-    ama LR / çizelge / adım sayısı / weight_decay bağımsız olabilir."""
+    ama LR / çizelge / adım sayısı / weight_decay bağımsız olabilir.
+    init_shorten: true ise kısaltılmış koşudur: program aynı, yalnız SHORTEN_FREE_KEYS farklı
+    olabilir; ayrıca src_step (kaynak kaydın adımı) WSD'nin sabit evresinde olmalı ve yeni
+    koşunun düşüşü tam src_step'te başlamalı."""
     diffs = []
     a, b = src_cfg.get("train", {}), cfg["train"]
+    if b.get("init_reset_opt") and b.get("init_shorten"):
+        raise ValueError("init_reset_opt ve init_shorten birlikte kullanılamaz")
     if global_batch(a) != global_batch(b):
         diffs.append(f"global batch (batch_size x grad_accum): {global_batch(a)} != {global_batch(b)}")
-    keys = BRANCH_DATA_KEYS if b.get("init_reset_opt") else BRANCH_KEYS
+    if b.get("init_reset_opt"):
+        keys = BRANCH_DATA_KEYS
+    elif b.get("init_shorten"):
+        keys = tuple(k for k in BRANCH_KEYS if k not in SHORTEN_FREE_KEYS)
+        diffs += _shorten_diffs(src_cfg, cfg, src_step)
+    else:
+        keys = BRANCH_KEYS
     for k in keys:
         if a.get(k) != b.get(k):
             diffs.append(f"train.{k}: {a.get(k)!r} != {b.get(k)!r}")
@@ -241,6 +271,28 @@ def check_branch(src_cfg: dict, cfg: dict) -> None:
         diffs.append(f"model mimarisi farklı: {src_cfg['model']} / {cfg['model']}")
     if diffs:
         raise ValueError("init_from ile dallanma uyumsuz:\n  " + "\n  ".join(diffs))
+
+def _shorten_diffs(src_cfg: dict, cfg: dict, src_step: int | None) -> list[str]:
+    """init_shorten kipinin ek şartları (check_branch'ten çağrılır)."""
+    a, b = src_cfg["train"], cfg["train"]
+    if a.get("schedule") != "wsd" or b.get("schedule") != "wsd":
+        return ["init_shorten yalnız schedule: wsd ile kullanılabilir"]
+    if src_step is None:
+        return ["init_shorten: kaynak kaydın adımı bilinmiyor"]
+    src_plan, plan = plan_steps(src_cfg), plan_steps(cfg)
+    diffs = []
+    if src_plan["tok_per_step"] != plan["tok_per_step"]:
+        return diffs  # global batch farkı zaten yazılıyor
+    if not src_plan["warmup"] <= src_step < wsd_decay_start(src_plan, a):
+        diffs.append(f"init_shorten: kaynak kayıt (adım {src_step}) WSD sabit evresinde değil "
+                     f"(ısınma {src_plan['warmup']}, düşüş {wsd_decay_start(src_plan, a)})")
+    if wsd_decay_start(plan, b) != src_step:
+        diffs.append(f"init_shorten: yeni koşunun düşüşü {wsd_decay_start(plan, b)}. adımda; "
+                     f"kaynak adımı ({src_step}) olmalı (wsd_decay_start_tokens)")
+    if not src_step < plan["total"] <= src_plan["total"]:
+        diffs.append(f"init_shorten: toplam {plan['total']} adım, {src_step}+1..{src_plan['total']} olmalı")
+    return diffs
+
 
 def truncate_log(log_path: Path, step: int) -> None:
     """Devam ederken, kaldığımız adımdan sonraki (artık geçersiz) log satırlarını sil."""
@@ -327,7 +379,7 @@ def train(cfg: dict, out_dir: Path, log_path: Path, device: str | None = None,
     if ckpt is not None:
         st = torch.load(ckpt, map_location=device, weights_only=False)
         if fresh:                          # dallanma: kaynağın ayarlarıyla uyum kontrolü
-            check_branch(st["run_cfg"], cfg)
+            check_branch(st["run_cfg"], cfg, src_step=st["step"])
             branched = {"from": str(tr["init_from"]), "src_run_id": st["run_cfg"].get("run_id"),
                         "step": 0 if reset_opt else st["step"],
                         **({"src_step": st["step"], "reset_opt": True} if reset_opt else {})}

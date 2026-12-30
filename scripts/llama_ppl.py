@@ -39,7 +39,7 @@ LLAMA_DIR = Path(os.environ.get("LLAMA_CPP_DIR", ROOT / "third_party" / "llama.c
 
 
 # ağırlık tipi -> llama.cpp CPU'nun aktivasyonu çevirdiği tip (eval_ppl.py --act)
-ACT_FOR = {"Q4_K": "q8_k", "TQ2_0": "q8_k", "Q8_0": "q8_0", "Q4_0": "q8_0"}
+ACT_FOR = {"Q4_K": "q8_k", "TQ2_0": "q8_k", "TQ1_0": "q8_k", "Q8_0": "q8_0", "Q4_0": "q8_0"}
 
 
 def gguf_kind(path: Path) -> str:

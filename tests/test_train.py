@@ -301,3 +301,71 @@ def test_branch_reset_opt_paretoq(tmp_path):
     bad["data_seed"] = 99
     with pytest.raises(ValueError, match="data_seed"):
         check_branch(cfg, bad)
+
+
+def test_wsd_decay_start_tokens():
+    """E-A: düşüşün başladığı nokta token cinsinden açıkça verilebilir."""
+    plan = {"tok_per_step": 262_144, "total": 1910}
+    tr = {"schedule": "wsd", "wsd_decay_frac": 0.330078125, "wsd_decay_start_tokens": 1280 * 262_144}
+    assert wsd_decay_start(plan, tr) == 1280
+    assert lr_at(1279, {**plan, "warmup": 256}, {**tr, "lr": 1e-3, "min_lr_ratio": 0.0}) == 1e-3
+    with pytest.raises(ValueError, match="katı değil"):
+        wsd_decay_start(plan, {**tr, "wsd_decay_start_tokens": 1280 * 262_144 + 1})
+    with pytest.raises(ValueError, match="denk geliyor"):
+        wsd_decay_start(plan, {**tr, "wsd_decay_start_tokens": 1910 * 262_144})
+
+
+def test_branch_shorten_matches_short_run(tmp_path):
+    """E-A kısaltılmış koşu (init_shorten: true): uzun koşunun sabit evredeki kaydından açılan dal,
+    aynı ısınma ve sabit evreyle baştan koşulmuş kısa koşunun birebir aynısı olmalı."""
+    tps = 4 * 32
+    long = make_cfg(tmp_path, schedule="wsd")
+    long["run_id"] = "long"
+    long["train"].update({"tokens": 16 * tps})          # 16 adım; düşüş 12. adımda (son %25)
+    long["checkpoint"]["at_fracs"] = [0.25, 0.875]      # 4. adım (sabit evre), 14. adım (düşüş)
+    train(long, tmp_path / "long", tmp_path / "long.jsonl", device="cpu")
+
+    short = copy.deepcopy(long)
+    short["run_id"] = "short"
+    short["train"].update({"tokens": 8 * tps, "wsd_decay_start_tokens": 4 * tps})
+    short["checkpoint"]["at_fracs"] = []
+    train(short, tmp_path / "short", tmp_path / "short.jsonl", device="cpu")   # baştan, dallanmasız
+
+    br = copy.deepcopy(short)
+    br["run_id"] = "br"
+    br["train"].update({"init_from": str(tmp_path / "long" / "ckpt_0.25.pt"), "init_shorten": True})
+    train(br, tmp_path / "br", tmp_path / "br.jsonl", device="cpu")
+
+    ref = [x for x in losses(tmp_path / "short.jsonl", "train", "loss") if x[0] > 4]
+    got = losses(tmp_path / "br.jsonl", "train", "loss")
+    assert [s for s, _ in got] == [5, 6, 7, 8]
+    assert all(math.isclose(x, y, rel_tol=0, abs_tol=1e-6) for (_, x), (_, y) in zip(ref, got)), (ref, got)
+    lr_ref = [x for x in losses(tmp_path / "short.jsonl", "train", "lr") if x[0] > 4]
+    assert lr_ref == losses(tmp_path / "br.jsonl", "train", "lr")
+    wa = torch.load(tmp_path / "short" / "final.pt", weights_only=False)["model"]
+    wb = torch.load(tmp_path / "br" / "final.pt", weights_only=False)["model"]
+    assert all(torch.allclose(wa[k], wb[k], atol=1e-6) for k in wa)
+
+    # Şartlar: düşüş kaynak adımında başlamalı, kaynak sabit evrede olmalı, toplam kaynağı aşmamalı
+    src = torch.load(tmp_path / "long" / "ckpt_0.25.pt", weights_only=False)
+    wrong = copy.deepcopy(br)
+    wrong["train"]["wsd_decay_start_tokens"] = 5 * tps
+    with pytest.raises(ValueError, match="düşüşü"):
+        check_branch(src["run_cfg"], wrong, src_step=src["step"])
+    with pytest.raises(ValueError, match="sabit evresinde değil"):
+        check_branch(long, br, src_step=14)
+    too_long = copy.deepcopy(br)
+    too_long["train"]["tokens"] = 32 * tps
+    with pytest.raises(ValueError, match="toplam"):
+        check_branch(long, too_long, src_step=4)
+    other_lr = copy.deepcopy(br)
+    other_lr["train"]["lr"] = 2e-3
+    with pytest.raises(ValueError, match="train.lr"):
+        check_branch(long, other_lr, src_step=4)
+    with pytest.raises(ValueError, match="birlikte"):
+        check_branch(long, {**br, "train": {**br["train"], "init_reset_opt": True}}, src_step=4)
+    # init_shorten olmadan uzunluk farkı (eskisi gibi) reddedilir
+    plain = copy.deepcopy(br)
+    plain["train"].pop("init_shorten")
+    with pytest.raises(ValueError, match="train.tokens"):
+        check_branch(long, plain, src_step=4)

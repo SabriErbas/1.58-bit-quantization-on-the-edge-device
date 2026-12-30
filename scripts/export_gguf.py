@@ -22,6 +22,7 @@ Biçimler ve llama-quantize ayarları (bkz. usermanuel/01-gguf-donusturme.md):
   q4_0   Q4_0    --pure, embedding/çıkış q4_0
   q4_k   Q4_K_S  --pure, embedding/çıkış q4_k   (--pure ile hepsi Q4_K)
   tq2_0  TQ2_0   --pure, embedding/çıkış tq2_0
+  tq1_0  TQ1_0   --pure, embedding/çıkış tq1_0   (E-C: aynı üç değerli model, 1,69 bit/ağırlık)
 Embedding/çıkış tipi açıkça verilir; verilmezse llama-quantize Q6_K seçer ve bütçe aşılır (G-16).
 """
 
@@ -49,6 +50,7 @@ FORMATS = {
     "q4_0": ("Q4_0", "q4_0", "Q4_0"),
     "q4_k": ("Q4_K_S", "q4_k", "Q4_K"),
     "tq2_0": ("TQ2_0", "tq2_0", "TQ2_0"),
+    "tq1_0": ("TQ1_0", "tq1_0", "TQ1_0"),
 }
 SIZE_TOL = 0.02  # R-1: hesap ile gerçek dosya arasında izin verilen fark
 
@@ -142,11 +144,11 @@ def qat_kind(run_dir: Path) -> str | None:
 
 
 # hangi QAT türü hangi biçimde kayıpsız olmalı
-LOSSLESS = {"tq2_0": "ternary", "q4_k": "q4k"}
+LOSSLESS = {"tq2_0": "ternary", "tq1_0": "ternary", "q4_k": "q4k"}
 # tensör başına izin verilen farklı eleman oranı. TQ2_0 birebir olmalı. Q4_K'da llama-quantize
 # nadir blokların ölçek/min'ini bizim min-max'tan farklı seçebiliyor (iso-q4k-lr1.5e-3:
 # token_embd'de 8192 bloğun 1'i, 32 eleman); asıl ölçüt llama_ppl.py --compare (≤ %0,1).
-MISMATCH_TOL = {"tq2_0": 0.0, "q4_k": 0.005}
+MISMATCH_TOL = {"tq2_0": 0.0, "tq1_0": 0.0, "q4_k": 0.005}
 
 
 def check_lossless(path: Path, hf: Path, tol: float = 0.0) -> bool:
