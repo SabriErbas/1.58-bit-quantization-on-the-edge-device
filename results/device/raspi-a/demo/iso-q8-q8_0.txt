@@ -1,0 +1,16 @@
+# model      : models/iso-q8-q8_0.gguf (16595712 bayt)
+# cihaz      : raspi-a, aarch64, "Debian GNU/Linux 13 (trixie)"
+# llama.cpp  : version: 0.8.0-dev (build 12004, commit 3c809f4)
+# komut      : /home/raspi-a/llama.cpp-b12004/build/bin/llama-completion -no-cnv -m models/iso-q8-q8_0.gguf -p Photosynthesis is the process by which plants -n 128 -t 4 --seed 1234 --temp 0.7 --top-k 40 --top-p 0.9 --repeat-penalty 1.1 -c 512 --no-warmup
+# hız        : prompt 296.26 token/s, üretim 99.84 token/s (4 iş parçacığı)
+# sıcaklık   : 43.5 °C, throttled=0x80000
+
+Photosynthesis is the process by which plants grow, reproduction and reproduction are produced.
+Our research focuses on the study of ecology, including how the natural world can best be described as a “transistoriary”, and how the landscape and ecological processes can be adapted to create new habitats that would otherwise have been unfriendly. These include soil and agricultural practices, which help in the understanding of the environment and the biosphere.
+We describe some of these ecosystems as “a transitory system”, or “native species” (Greenwood
+
+# --- llama.cpp ölçüm satırları ---
+0.02.031.285 I common_perf_print:        load time =      51.62 ms
+0.02.031.340 I common_perf_print: prompt eval time =      50.63 ms /    15 tokens (    3.38 ms per token,   296.26 tokens per second)
+0.02.031.395 I common_perf_print:        eval time =    1272.04 ms /   127 runs   (   10.02 ms per token,    99.84 tokens per second)
+0.02.031.446 I common_perf_print:       total time =    1393.25 ms /   142 tokens

@@ -1,0 +1,28 @@
+Script started on 2026-12-31 18:04:33+03:00 [COMMAND="stty cols 120 rows 32 2>/dev/null; ssh -tt -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=raspi-a.local raspi-a@10.42.77.116 'bash /tmp/oturum.sh'" <not executed on terminal>]
+[H[2J[3J[1;32mraspi-a@raspi-a[0m:[1;34m~/bench_g29[0m$ hostname; uname -m; grep PRETTY_NAME /etc/os-release
+raspi-a
+aarch64
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+[1;32mraspi-a@raspi-a[0m:[1;34m~/bench_g29[0m$ grep -m1 Model /proc/cpuinfo; free -h | head -2
+Model		: Raspberry Pi 3 Model B Plus Rev 1.3
+               total        used        free      shared  buff/cache   available
+Mem:           954Mi       144Mi       246Mi       1.7Mi       621Mi       810Mi
+[1;32mraspi-a@raspi-a[0m:[1;34m~/bench_g29[0m$ /home/raspi-a/llama.cpp-b12004/build/bin/llama-cli --version 2>&1 | head -1
+version: 0.8.0-dev (build 12004, commit 3c809f4)
+[1;32mraspi-a@raspi-a[0m:[1;34m~/bench_g29[0m$ ls -l models/iso-tq2-tq2_0.gguf; vcgencmd measure_temp
+-rw-r--r-- 1 raspi-a raspi-a 16774432 Dec 26 17:55 models/iso-tq2-tq2_0.gguf
+temp=50.5'C
+[1;32mraspi-a@raspi-a[0m:[1;34m~/bench_g29[0m$ llama-completion -no-cnv -m models/iso-tq2-tq2_0.gguf -p "Photosynthesis is the process by which plants" -n 128 -t 4 --seed 1234 --temp 0.7 --top-k 40 --top-p 0.9 --repeat-penalty 1.1 -c 512 --no-warmup 2>/tmp/err.txt
+[33mPhotosynthesis is the process by which plants[0m grow, utilize and reproduce.
+In this study, we demonstrated that plants produced nanowires that could function as a biocompatible organism by reducing or removing heat flow from the water surface. This was achieved by using a single photodiode (within 10 µm) of photolumina-associated carbon dioxide, which is then converted into electrolyte (EMF). These electrons are then replaced with nanowires that are also used for cellular energy production and reproduction
+
+
+[1;32mraspi-a@raspi-a[0m:[1;34m~/bench_g29[0m$ grep -E 'prompt eval time| eval time' /tmp/err.txt | cut -d: -f2-
+ prompt eval time =     102.61 ms /    15 tokens (    6.84 ms per token,   146.18 tokens per second)
+        eval time =    1491.35 ms /   127 runs   (   11.74 ms per token,    85.16 tokens per second)
+[1;32mraspi-a@raspi-a[0m:[1;34m~/bench_g29[0m$ vcgencmd measure_temp; vcgencmd get_throttled
+temp=52.1'C
+throttled=0x80000
+Connection to 10.42.77.116 closed.
+
+Script done on 2026-12-31 18:05:07+03:00 [COMMAND_EXIT_CODE="0"]

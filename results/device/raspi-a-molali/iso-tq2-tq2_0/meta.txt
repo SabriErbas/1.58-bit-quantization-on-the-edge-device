@@ -1,0 +1,15 @@
+date_utc: 2026-12-31T12:06:41Z
+host: raspi-a
+arch: aarch64
+kernel: Linux raspi-a 6.18.50+rpt-rpi-v8 #1 SMP PREEMPT Debian 1:6.18.50-1+rpt1 (2026-09-11) aarch64 GNU/Linux
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+VERSION_ID="13"
+model: models/iso-tq2-tq2_0.gguf
+model_bytes: 16774432
+model_sha256: 691d69d4eed3e02cff117bb04e42cfd9a8d0c440c933b1faa90bfe8414e1df91
+llama_bin: /home/raspi-a/bench_g29/scripts/bench_molali
+load_mode: auto
+llama_version: version: 0.8.0-dev (build 12004, commit 3c809f4)
+               total        used        free      shared  buff/cache   available
+Mem:             954         153          58           3         803         801
+Swap:           2047           0        2047

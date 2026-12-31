@@ -1,0 +1,16 @@
+# model      : models/iso-f16-lr3e-3-f16.gguf (16656864 bayt)
+# cihaz      : raspi-a, aarch64, "Debian GNU/Linux 13 (trixie)"
+# llama.cpp  : version: 0.8.0-dev (build 12004, commit 3c809f4)
+# komut      : /home/raspi-a/llama.cpp-b12004/build/bin/llama-completion -no-cnv -m models/iso-f16-lr3e-3-f16.gguf -p Photosynthesis is the process by which plants -n 128 -t 4 --seed 1234 --temp 0.7 --top-k 40 --top-p 0.9 --repeat-penalty 1.1 -c 512 --no-warmup
+# hız        : prompt 497.83 token/s, üretim 105.77 token/s (4 iş parçacığı)
+# sıcaklık   : 44.0 °C, throttled=0x80000
+
+Photosynthesis is the process by which plants react with the light that they are produced.
+The light that has been created is called photosynthetic photoelectronics. This method is known as photocopy photons. A photograph of a photon can be seen in the photo. The photodetector (DNS) is located in the photo. The light that contains photobiomedes (GTR) is called photosynthetic photoelectronics. This means that the light is absorbed by a plant.
+The photons that are produced are removed from the
+
+# --- llama.cpp ölçüm satırları ---
+0.01.929.377 I common_perf_print:        load time =      31.23 ms
+0.01.929.432 I common_perf_print: prompt eval time =      30.13 ms /    15 tokens (    2.01 ms per token,   497.83 tokens per second)
+0.01.929.488 I common_perf_print:        eval time =    1200.72 ms /   127 runs   (    9.45 ms per token,   105.77 tokens per second)
+0.01.929.542 I common_perf_print:       total time =    1299.29 ms /   142 tokens

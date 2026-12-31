@@ -1,0 +1,15 @@
+# model      : models/iso-q4-lr1.5e-3-q4_0.gguf (16646432 bayt)
+# cihaz      : raspi-a, aarch64, "Debian GNU/Linux 13 (trixie)"
+# llama.cpp  : version: 0.8.0-dev (build 12004, commit 3c809f4)
+# komut      : /home/raspi-a/llama.cpp-b12004/build/bin/llama-completion -no-cnv -m models/iso-q4-lr1.5e-3-q4_0.gguf -p Photosynthesis is the process by which plants -n 128 -t 4 --seed 1234 --temp 0.7 --top-k 40 --top-p 0.9 --repeat-penalty 1.1 -c 512 --no-warmup
+# hız        : prompt 177.74 token/s, üretim 94.88 token/s (4 iş parçacığı)
+# sıcaklık   : 42.9 °C, throttled=0x80000
+
+Photosynthesis is the process by which plants use the sun to photosynthesize their leaves. In this way, the plant produces light through photosynthesis. The process of photosynthesis is actually an endless quest for energy and creates a happier and more fulfilling life for all.
+So how does it work? One reason is that the plants in these three diets do not have to be genetically distinguished from other animals, like humans. The same logic holds true for the plants: They are both natural or non-destructive organisms. This makes them a more
+
+# --- llama.cpp ölçüm satırları ---
+0.02.117.605 I common_perf_print:        load time =      85.38 ms
+0.02.117.661 I common_perf_print: prompt eval time =      84.39 ms /    15 tokens (    5.63 ms per token,   177.74 tokens per second)
+0.02.117.716 I common_perf_print:        eval time =    1338.57 ms /   127 runs   (   10.54 ms per token,    94.88 tokens per second)
+0.02.117.778 I common_perf_print:       total time =    1492.21 ms /   142 tokens

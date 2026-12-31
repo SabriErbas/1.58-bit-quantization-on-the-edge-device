@@ -1,0 +1,15 @@
+# model      : models/iso-q4k-lr1.5e-3-q4_k.gguf (16646432 bayt)
+# cihaz      : raspi-a, aarch64, "Debian GNU/Linux 13 (trixie)"
+# llama.cpp  : version: 0.8.0-dev (build 12004, commit 3c809f4)
+# komut      : /home/raspi-a/llama.cpp-b12004/build/bin/llama-completion -no-cnv -m models/iso-q4k-lr1.5e-3-q4_k.gguf -p Photosynthesis is the process by which plants -n 128 -t 4 --seed 1234 --temp 0.7 --top-k 40 --top-p 0.9 --repeat-penalty 1.1 -c 512 --no-warmup
+# hız        : prompt 172.83 token/s, üretim 97.58 token/s (4 iş parçacığı)
+# sıcaklık   : 41.9 °C, throttled=0x80000
+
+Photosynthesis is the process by which plants produce oxygen to convert water into energy. The plant's main function is to convert nitrogen to phosphorus and use it as a fuel for building, transport and other agricultural systems.
+In order to make Photosynthesis, it has to be the same as the process of synthesis. This is how the phosphorus is converted into nitrogen. The plant's main function is to convert nitrogen in a way that they don't use or are able to do so with only the help of fertiliz
+
+# --- llama.cpp ölçüm satırları ---
+0.02.078.445 I common_perf_print:        load time =      87.81 ms
+0.02.078.501 I common_perf_print: prompt eval time =      86.79 ms /    15 tokens (    5.79 ms per token,   172.83 tokens per second)
+0.02.078.556 I common_perf_print:        eval time =    1301.55 ms /   127 runs   (   10.25 ms per token,    97.58 tokens per second)
+0.02.078.611 I common_perf_print:       total time =    1456.41 ms /   142 tokens

@@ -1,0 +1,15 @@
+# model      : models/iso-tq2-tq2_0.gguf (16774432 bayt)
+# cihaz      : raspi-a, aarch64, "Debian GNU/Linux 13 (trixie)"
+# llama.cpp  : version: 0.8.0-dev (build 12004, commit 3c809f4)
+# komut      : /home/raspi-a/llama.cpp-b12004/build/bin/llama-completion -no-cnv -m models/iso-tq2-tq2_0.gguf -p Photosynthesis is the process by which plants -n 128 -t 4 --seed 1234 --temp 0.7 --top-k 40 --top-p 0.9 --repeat-penalty 1.1 -c 512 --no-warmup
+# hız        : prompt 140.61 token/s, üretim 85.37 token/s (4 iş parçacığı)
+# sıcaklık   : 41.3 °C, throttled=0x80000
+
+Photosynthesis is the process by which plants grow, utilize and reproduce.
+In this study, we demonstrated that plants produced nanowires that could function as a biocompatible organism by reducing or removing heat flow from the water surface. This was achieved by using a single photodiode (within 10 µm) of photolumina-associated carbon dioxide, which is then converted into electrolyte (EMF). These electrons are then replaced with nanowires that are also used for cellular energy production and reproduction
+
+# --- llama.cpp ölçüm satırları ---
+0.02.301.124 I common_perf_print:        load time =     107.67 ms
+0.02.301.179 I common_perf_print: prompt eval time =     106.68 ms /    15 tokens (    7.11 ms per token,   140.61 tokens per second)
+0.02.301.233 I common_perf_print:        eval time =    1487.65 ms /   127 runs   (   11.71 ms per token,    85.37 tokens per second)
+0.02.301.289 I common_perf_print:       total time =    1663.53 ms /   142 tokens

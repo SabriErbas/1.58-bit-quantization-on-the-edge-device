@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -32,7 +33,8 @@ OUT_DIR = ROOT / "results" / "figures"
 LOGS_DIR = ROOT / "results" / "logs"
 RUNS_CSV = ROOT / "results" / "runs.csv"
 BENCH_CSV = ROOT / "results" / "benchmarks" / "summary.csv"
-DEVICE_CSV = ROOT / "results" / "device" / "raspi-a" / "summary.csv"
+# Göreli yol çalışma dizinine göredir: DEVICE_CSV=results/device/raspi-a-molali/summary.csv
+DEVICE_CSV = Path(os.environ.get("DEVICE_CSV", ROOT / "results" / "device" / "raspi-a" / "summary.csv"))
 
 # Temiz, renk-körlüğü dostu palet (Okabe-Ito türevi)
 COLORS = {
@@ -509,6 +511,7 @@ def plot_raspi_pareto(runs: dict[str, dict]) -> Path | None:
         ("Q4_0 (29,4M)", "iso-q4-lr1.5e-3-q4_0.gguf", ["iso-q4-lr1.5e-3", "iso-q4-lr1.5e-3-s2"], COLORS["Q4_0"], "o", ((8, 5), "left"), ((8, 5), "left")),
         ("Q4_K QAT (29,4M)", "iso-q4k-lr1.5e-3-q4_k.gguf", ["iso-q4k-lr1.5e-3", "iso-q4k-lr1.5e-3-s2"], COLORS["Q4_K"], "o", ((8, -11), "left"), ((8, -11), "left")),
         ("TQ2_0 QAT (64,5M)", "iso-tq2-tq2_0.gguf", ["iso-tq2", "iso-tq2-lr1e-3-s2"], COLORS["TQ2_0"], "o", ((-7, 9), "right"), ((8, 7), "left")),
+        ("TQ1_0 (64,5M)", "iso-tq2-tq1_0.gguf", ["iso-tq2", "iso-tq2-lr1e-3-s2"], COLORS["TQ2_0"], "^", ((-8, -9), "right"), ((20, -6), "left")),
         ("64,5M Q4_K QAT*", "iso-p65-f16-lr2e-3-q4_k.gguf", ["iso-p65-q4k-lr2e-3", "iso-p65-q4k-lr2e-3-s2"], COLORS["Q4_K"], "s", ((8, -10), "left"), ((0, -14), "center")),
         ("64,5M Q4_K PTQ", "iso-p65-f16-lr2e-3-q4_k.gguf", ["iso-p65-f16-lr2e-3-q4_k", "iso-p65-f16-lr2e-3-s2-q4_k"], COLORS["Q4_K_PTQ"], "D", ((8, 9), "left"), ((7, 9), "left")),
         ("64,5M Q8_0 PTQ", "iso-p65-f16-lr2e-3-q8_0.gguf", ["iso-p65-f16-lr2e-3-q8_0", "iso-p65-f16-lr2e-3-s2-q8_0"], COLORS["Q8_0"], "D", ((0, -14), "center"), ((0, 11), "center")),

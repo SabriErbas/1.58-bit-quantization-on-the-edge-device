@@ -1,0 +1,157 @@
+
+================================================================
+[1] Model: iso-f16-lr3e-3-f16 (raspi-a)
+================================================================
+==> Isınma + llama-bench: iso-f16-lr3e-3-f16 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-f16-lr3e-3-f16/summary.json):
+  t=1  pp32   medyan= 162.65 tok/s (ort=162.67 ± 0.08)  RSS(auto/none)=30.6/30.6 MiB  T=32.17->39.7°C (temiz)
+  t=1  tg256  medyan=  66.64 tok/s (ort=66.45 ± 0.59)  RSS(auto/none)=30.6/30.6 MiB  T=32.17->39.7°C (temiz)
+  t=4  pp32   medyan= 590.54 tok/s (ort=590.17 ± 1.78)  RSS(auto/none)=30.6/30.6 MiB  T=32.17->39.7°C (temiz)
+  t=4  tg256  medyan= 106.90 tok/s (ort=107.39 ± 1.52)  RSS(auto/none)=30.6/30.6 MiB  T=32.17->39.7°C (temiz)
+
+================================================================
+[2] Model: iso-q8-q8_0 (raspi-a)
+================================================================
+==> Isınma + llama-bench: iso-q8-q8_0 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-q8-q8_0/summary.json):
+  t=1  pp32   medyan=  87.60 tok/s (ort=87.58 ± 0.04)  RSS(auto/none)=31.8/31.9 MiB  T=40.24->42.93°C (temiz)
+  t=1  tg256  medyan=  49.53 tok/s (ort=49.58 ± 0.11)  RSS(auto/none)=31.8/31.9 MiB  T=40.24->42.93°C (temiz)
+  t=4  pp32   medyan= 330.94 tok/s (ort=327.62 ± 7.18)  RSS(auto/none)=31.8/31.9 MiB  T=40.24->42.93°C (temiz)
+  t=4  tg256  medyan=  98.37 tok/s (ort=98.37 ± 0.49)  RSS(auto/none)=31.8/31.9 MiB  T=40.24->42.93°C (temiz)
+
+================================================================
+[3] Model: iso-q4-lr1.5e-3-q4_0 (raspi-a)
+================================================================
+==> Isınma + llama-bench: iso-q4-lr1.5e-3-q4_0 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-q4-lr1.5e-3-q4_0/summary.json):
+  t=1  pp32   medyan=  48.29 tok/s (ort=48.01 ± 0.65)  RSS(auto/none)=33.4/33.2 MiB  T=43.47->44.01°C (temiz)
+  t=1  tg256  medyan=  30.34 tok/s (ort=30.34 ± 0.03)  RSS(auto/none)=33.4/33.2 MiB  T=43.47->44.01°C (temiz)
+  t=4  pp32   medyan= 186.21 tok/s (ort=184.92 ± 3.00)  RSS(auto/none)=33.4/33.2 MiB  T=43.47->44.01°C (temiz)
+  t=4  tg256  medyan=  92.42 tok/s (ort=92.16 ± 0.84)  RSS(auto/none)=33.4/33.2 MiB  T=43.47->44.01°C (temiz)
+
+================================================================
+[4] Model: iso-q4k-lr1.5e-3-q4_k (raspi-a)
+================================================================
+==> Isınma + llama-bench: iso-q4k-lr1.5e-3-q4_k (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-q4k-lr1.5e-3-q4_k/summary.json):
+  t=1  pp32   medyan=  47.58 tok/s (ort=47.34 ± 0.40)  RSS(auto/none)=33.4/33.3 MiB  T=45.08->45.08°C (temiz)
+  t=1  tg256  medyan=  30.02 tok/s (ort=30.02 ± 0.07)  RSS(auto/none)=33.4/33.3 MiB  T=45.08->45.08°C (temiz)
+  t=4  pp32   medyan= 176.27 tok/s (ort=175.86 ± 4.14)  RSS(auto/none)=33.4/33.3 MiB  T=45.08->45.08°C (temiz)
+  t=4  tg256  medyan=  90.95 tok/s (ort=89.19 ± 4.20)  RSS(auto/none)=33.4/33.3 MiB  T=45.08->45.08°C (temiz)
+
+================================================================
+[5] Model: iso-tq2-tq2_0 (raspi-a)
+================================================================
+==> Isınma + llama-bench: iso-tq2-tq2_0 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-tq2-tq2_0/summary.json):
+  t=1  pp32   medyan=  39.70 tok/s (ort=39.35 ± 0.51)  RSS(auto/none)=35.9/36.0 MiB  T=44.55->44.55°C (temiz)
+  t=1  tg256  medyan=  24.23 tok/s (ort=24.23 ± 0.04)  RSS(auto/none)=35.9/36.0 MiB  T=44.55->44.55°C (temiz)
+  t=4  pp32   medyan= 152.29 tok/s (ort=150.19 ± 3.76)  RSS(auto/none)=35.9/36.0 MiB  T=44.55->44.55°C (temiz)
+  t=4  tg256  medyan=  77.86 tok/s (ort=77.99 ± 0.74)  RSS(auto/none)=35.9/36.0 MiB  T=44.55->44.55°C (temiz)
+
+================================================================
+[6] Model: iso-tq2-tq1_0 (raspi-a)
+================================================================
+==> Isınma + llama-bench: iso-tq2-tq1_0 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-tq2-tq1_0/summary.json):
+  t=1  pp32   medyan=  31.59 tok/s (ort=31.58 ± 0.03)  RSS(auto/none)=33.0/33.0 MiB  T=44.01->44.01°C (temiz)
+  t=1  tg256  medyan=  20.63 tok/s (ort=20.62 ± 0.01)  RSS(auto/none)=33.0/33.0 MiB  T=44.01->44.01°C (temiz)
+  t=4  pp32   medyan= 122.17 tok/s (ort=120.03 ± 3.84)  RSS(auto/none)=33.0/33.0 MiB  T=44.01->44.01°C (temiz)
+  t=4  tg256  medyan=  68.89 tok/s (ort=68.24 ± 2.32)  RSS(auto/none)=33.0/33.0 MiB  T=44.01->44.01°C (temiz)
+
+================================================================
+[7] Model: iso-p65-f16-lr2e-3-f16 (raspi-a)
+================================================================
+==> Isınma + llama-bench: iso-p65-f16-lr2e-3-f16 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-p65-f16-lr2e-3-f16/summary.json):
+  t=1  pp32   medyan=  17.84 tok/s (ort=17.84 ± 0.01)  RSS(auto/none)=143.0/143.0 MiB  T=44.01->56.38°C (temiz)
+  t=1  tg256  medyan=  10.45 tok/s (ort=10.44 ± 0.01)  RSS(auto/none)=143.0/143.0 MiB  T=44.01->56.38°C (temiz)
+  t=4  pp32   medyan=  64.03 tok/s (ort=63.67 ± 1.38)  RSS(auto/none)=143.0/143.0 MiB  T=44.01->56.38°C (temiz)
+  t=4  tg256  medyan=  15.04 tok/s (ort=15.02 ± 0.03)  RSS(auto/none)=143.0/143.0 MiB  T=44.01->56.38°C (temiz)
+
+================================================================
+[8] Model: iso-p65-f16-lr2e-3-q8_0 (raspi-a)
+================================================================
+==> Soğuma molası: hedef <= 45 °C (en çok 180 sn), şu an 59.6 °C
+    Soğuma bitti (181 sn, 49.3 °C)
+==> Isınma + llama-bench: iso-p65-f16-lr2e-3-q8_0 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-p65-f16-lr2e-3-q8_0/summary.json):
+  t=1  pp32   medyan=  20.76 tok/s (ort=20.74 ± 0.04)  RSS(auto/none)=85.3/85.4 MiB  T=49.39->58.0°C (temiz)
+  t=1  tg256  medyan=  14.42 tok/s (ort=14.41 ± 0.01)  RSS(auto/none)=85.3/85.4 MiB  T=49.39->58.0°C (temiz)
+  t=4  pp32   medyan=  79.38 tok/s (ort=78.94 ± 1.54)  RSS(auto/none)=85.3/85.4 MiB  T=49.39->58.0°C (temiz)
+  t=4  tg256  medyan=  29.32 tok/s (ort=29.32 ± 0.08)  RSS(auto/none)=85.3/85.4 MiB  T=49.39->58.0°C (temiz)
+
+================================================================
+[9] Model: iso-p65-f16-lr2e-3-q4_0 (raspi-a)
+================================================================
+==> Soğuma molası: hedef <= 45 °C (en çok 180 sn), şu an 60.6 °C
+    Soğuma bitti (181 sn, 51.5 °C)
+==> Isınma + llama-bench: iso-p65-f16-lr2e-3-q4_0 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-p65-f16-lr2e-3-q4_0/summary.json):
+  t=1  pp32   medyan=  22.20 tok/s (ort=22.17 ± 0.06)  RSS(auto/none)=54.7/54.6 MiB  T=51.0->55.84°C (temiz)
+  t=1  tg256  medyan=  15.34 tok/s (ort=15.34 ± 0.02)  RSS(auto/none)=54.7/54.6 MiB  T=51.0->55.84°C (temiz)
+  t=4  pp32   medyan=  85.00 tok/s (ort=85.12 ± 1.15)  RSS(auto/none)=54.7/54.6 MiB  T=51.0->55.84°C (temiz)
+  t=4  tg256  medyan=  46.80 tok/s (ort=46.41 ± 0.94)  RSS(auto/none)=54.7/54.6 MiB  T=51.0->55.84°C (temiz)
+
+================================================================
+[10] Model: iso-p65-f16-lr2e-3-q4_k (raspi-a)
+================================================================
+==> Soğuma molası: hedef <= 45 °C (en çok 180 sn), şu an 59.6 °C
+    Soğuma bitti (181 sn, 49.9 °C)
+==> Isınma + llama-bench: iso-p65-f16-lr2e-3-q4_k (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/iso-p65-f16-lr2e-3-q4_k/summary.json):
+  t=1  pp32   medyan=  22.19 tok/s (ort=22.08 ± 0.16)  RSS(auto/none)=54.8/54.7 MiB  T=50.46->52.62°C (temiz)
+  t=1  tg256  medyan=  15.13 tok/s (ort=15.13 ± 0.03)  RSS(auto/none)=54.8/54.7 MiB  T=50.46->52.62°C (temiz)
+  t=4  pp32   medyan=  84.92 tok/s (ort=85.00 ± 1.22)  RSS(auto/none)=54.8/54.7 MiB  T=50.46->52.62°C (temiz)
+  t=4  tg256  medyan=  46.61 tok/s (ort=46.62 ± 0.08)  RSS(auto/none)=54.8/54.7 MiB  T=50.46->52.62°C (temiz)
+
+================================================================
+[11] Model: a2-tq2-qat-lr2e-3-tq2_0 (raspi-a)
+================================================================
+==> Soğuma molası: hedef <= 45 °C (en çok 180 sn), şu an 54.2 °C
+    Soğuma bitti (35 sn, 44.5 °C)
+==> Isınma + llama-bench: a2-tq2-qat-lr2e-3-tq2_0 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/a2-tq2-qat-lr2e-3-tq2_0/summary.json):
+  t=1  pp32   medyan=  39.69 tok/s (ort=39.35 ± 0.76)  RSS(auto/none)=36.1/36.0 MiB  T=44.55->48.31°C (temiz)
+  t=1  tg256  medyan=  24.11 tok/s (ort=24.07 ± 0.10)  RSS(auto/none)=36.1/36.0 MiB  T=44.55->48.31°C (temiz)
+  t=4  pp32   medyan= 152.29 tok/s (ort=147.47 ± 10.76)  RSS(auto/none)=36.1/36.0 MiB  T=44.55->48.31°C (temiz)
+  t=4  tg256  medyan=  75.09 tok/s (ort=75.06 ± 0.67)  RSS(auto/none)=36.1/36.0 MiB  T=44.55->48.31°C (temiz)
+
+================================================================
+[12] Model: a2-tq2-paretoq-lr2e-3-tq2_0 (raspi-a)
+================================================================
+==> Soğuma molası: hedef <= 45 °C (en çok 180 sn), şu an 51.0 °C
+    Soğuma bitti (21 sn, 44.5 °C)
+==> Isınma + llama-bench: a2-tq2-paretoq-lr2e-3-tq2_0 (t=1,4, p=32, n=256, r=5, lm=auto)
+==> Tepe RAM ölçümü (t=4, lm=auto ve lm=none)
+
+Özet (results/device/raspi-a-molali/a2-tq2-paretoq-lr2e-3-tq2_0/summary.json):
+  t=1  pp32   medyan=  39.68 tok/s (ort=39.17 ± 0.88)  RSS(auto/none)=36.1/35.7 MiB  T=44.55->48.85°C (temiz)
+  t=1  tg256  medyan=  24.18 tok/s (ort=24.17 ± 0.07)  RSS(auto/none)=36.1/35.7 MiB  T=44.55->48.85°C (temiz)
+  t=4  pp32   medyan= 149.83 tok/s (ort=149.58 ± 2.65)  RSS(auto/none)=36.1/35.7 MiB  T=44.55->48.85°C (temiz)
+  t=4  tg256  medyan=  74.96 tok/s (ort=74.90 ± 0.60)  RSS(auto/none)=36.1/35.7 MiB  T=44.55->48.85°C (temiz)
+
+Ortak tablo yazıldı: results/device/raspi-a-molali/summary.csv (48 satır)
+BITTI rc=0 2026-12-31 17:06:12

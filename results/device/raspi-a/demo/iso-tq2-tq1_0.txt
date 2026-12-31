@@ -1,0 +1,16 @@
+# model      : models/iso-tq2-tq1_0.gguf (13751584 bayt)
+# cihaz      : raspi-a, aarch64, "Debian GNU/Linux 13 (trixie)"
+# llama.cpp  : version: 0.8.0-dev (build 12004, commit 3c809f4)
+# komut      : /home/raspi-a/llama.cpp-b12004/build/bin/llama-completion -no-cnv -m models/iso-tq2-tq1_0.gguf -p Photosynthesis is the process by which plants -n 128 -t 4 --seed 1234 --temp 0.7 --top-k 40 --top-p 0.9 --repeat-penalty 1.1 -c 512 --no-warmup
+# hız        : prompt 118.85 token/s, üretim 76.35 token/s (4 iş parçacığı)
+# sıcaklık   : 41.9 °C, throttled=0x80000
+
+Photosynthesis is the process by which plants grow and evolve.
+Because of the rapid growth of plants, photosynthesis produces more energy than a chemical reaction or a decomposition. Besides reducing carbon dioxide emissions, photosynthesis also produces more energy in the form of CO2.
+The key to reducing greenhouse gas emissions is to maintain optimum levels of oxygen in the air. This means that the ozone layer in your air has a chance to absorb 10 times its total volume and increase to about 10 percent by 2
+
+# --- llama.cpp ölçüm satırları ---
+0.02.396.747 I common_perf_print:        load time =     127.25 ms
+0.02.396.758 I common_perf_print: prompt eval time =     126.20 ms /    15 tokens (    8.41 ms per token,   118.85 tokens per second)
+0.02.396.765 I common_perf_print:        eval time =    1663.38 ms /   127 runs   (   13.10 ms per token,    76.35 tokens per second)
+0.02.396.768 I common_perf_print:       total time =    1859.87 ms /   142 tokens

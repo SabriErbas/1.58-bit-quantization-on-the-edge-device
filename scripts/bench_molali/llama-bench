@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Soğutucusuz cihaz için molalı llama-bench sarmalayıcısı (E-B).
+
+bench_device.sh bunu LLAMA_BIN üzerinden gerçek llama-bench yerine çağırır. Ölçüm parametreleri
+aynıdır; tek fark uzun üretim (tg) tekrarlarının her birinden, kısa prompt (pp) testlerinin ise
+her iş parçacığı grubundan önce soğuma molası verilmesidir. Örnekler tek satırda birleştirilir.
+-r 1 çağrıları (RSS ölçümü) değiştirilmeden geçer.
+  REAL_LLAMA_BIN, MOLA_TEMP_C (53), MOLA_MAX_S (180), MOLA_LOG (isteğe bağlı kayıt dosyası)
+"""
+import json, os, statistics, subprocess, sys, time
+
+REAL = os.path.join(os.environ["REAL_LLAMA_BIN"], "llama-bench")
+TARGET = float(os.environ.get("MOLA_TEMP_C", "53"))
+MAX_S = float(os.environ.get("MOLA_MAX_S", "180"))
+LOG = os.environ.get("MOLA_LOG")
+args = sys.argv[1:]
+
+
+def opt(name):
+    return args[args.index(name) + 1]
+
+
+def temp():
+    with open("/sys/class/thermal/thermal_zone0/temp") as f:
+        return int(f.read()) / 1000
+
+
+def rest():
+    t0, start = time.time(), temp()
+    while temp() > TARGET and time.time() - t0 < MAX_S:
+        time.sleep(3)
+    return start, temp(), time.time() - t0
+
+
+def run(threads, pp, tg, reps):
+    before, after, waited = rest()
+    a = list(args)
+    for k, v in (("-t", threads), ("-p", pp), ("-n", tg), ("-r", reps)):
+        a[a.index(k) + 1] = str(v)
+    out = subprocess.run([REAL, *a], check=True, stdout=subprocess.PIPE, text=True).stdout
+    rows = [json.loads(l) for l in out.splitlines() if l.strip()]
+    if len(rows) != 1:
+        sys.exit(f"HATA: 1 satır beklenirken {len(rows)} geldi")
+    if LOG:
+        with open(LOG, "a") as f:
+            f.write(f"{time.strftime('%F %T')} {os.path.basename(opt('-m'))} t={threads} pp={pp} tg={tg} "
+                    f"r={reps} mola={waited:.0f}s {before:.1f}->{after:.1f}C bitis={temp():.1f}C "
+                    f"ts={rows[0]['samples_ts']}\n")
+    return rows[0]
+
+
+if opt("-r") == "1":
+    os.execv(REAL, [REAL, *args])
+
+reps, pp, tg = int(opt("-r")), opt("-p"), opt("-n")
+for threads in opt("-t").split(","):
+    print(json.dumps(run(threads, pp, 0, reps)), flush=True)
+    parts = [run(threads, 0, tg, 1) for _ in range(reps)]
+    row = dict(parts[0])
+    for k in ("samples_ns", "samples_ts"):
+        row[k] = [x for p in parts for x in p[k]]
+    row["avg_ts"], row["stddev_ts"] = statistics.mean(row["samples_ts"]), statistics.stdev(row["samples_ts"])
+    row["avg_ns"], row["stddev_ns"] = int(statistics.mean(row["samples_ns"])), int(statistics.stdev(row["samples_ns"]))
+    print(json.dumps(row), flush=True)
