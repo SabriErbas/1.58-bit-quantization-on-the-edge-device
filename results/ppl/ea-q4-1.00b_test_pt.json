@@ -1,0 +1,14 @@
+{
+  "ppl": 13.82040917236279,
+  "nll_mean": 2.6261464251633786,
+  "n_chunks": 5620,
+  "n_scored": 1433100,
+  "n_ctx": 512,
+  "first": 256,
+  "engine": "pytorch",
+  "model": "/content/drive/MyDrive/bitirme/runs/ea-q4-1.00b/hf",
+  "split": "test",
+  "elapsed_s": 14.31,
+  "device": "cuda",
+  "act": null
+}
